@@ -597,3 +597,16 @@ test('His call: pick your streak from four lengths, nothing gives it away', () =
   // The date sentence stays hidden until you answer.
   assert.match(c.html, /<p class="lead" data-after-quiz hidden>/);
 });
+
+test('His report: "Make yours" never overlaps the stat tiles on the share card', async () => {
+  const { tileLayout, FOOTER_TOP } = await import('../src/wraps/upi/share.js');
+  const H = 1920;
+  for (const textBottom of [700, 900, 1000, 1100, 1200, 1300]) {
+    const { top, count } = tileLayout(textBottom, H);
+    const rows = count / 2;
+    const bottom = top + rows * 250 + (rows - 1) * 34 + 10; // + the hard shadow
+    assert.ok(bottom <= H - FOOTER_TOP, `text to ${textBottom}: tiles end at ${bottom}`);
+  }
+  // Short text keeps both rows.
+  assert.equal(tileLayout(800, H).count, 4);
+});

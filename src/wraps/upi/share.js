@@ -61,6 +61,16 @@ function drawSticker(g, text, x, y, fill, color, angle) {
   g.restore();
 }
 
+// Where the stat tiles go: below the text, above "Make yours". A long roast
+// leaves room for one row of tiles instead of two, never an overlap.
+export const FOOTER_TOP = 300; // "Make yours" starts this far above the bottom
+export function tileLayout(textBottom, H, th = 250, gap = 34) {
+  const room = H - FOOTER_TOP - 10; // 10: the tiles' hard shadow
+  const rows = Math.max(textBottom + 90, 1000) + 2 * th + gap <= room ? 2 : 1;
+  const top = Math.min(Math.max(textBottom + 90, 1000), room - rows * th - (rows - 1) * gap);
+  return { top, count: rows * 2 };
+}
+
 function paintFooter(g, H, pad) {
   g.fillStyle = INK;
   g.font = `400 64px ${DISPLAY}`;
@@ -158,11 +168,11 @@ export async function drawShareCard(s, mode = 'roast') {
     tiles.push(['Places paid', num(s.uniqueMerchants)]);
   }
 
-  const top = Math.max(y + 90, 1000);
   const gap = 34;
   const tw = (W - pad * 2 - gap) / 2;
   const th = 250;
-  tiles.slice(0, 4).forEach(([label, value], i) => {
+  const { top, count } = tileLayout(y, H, th, gap);
+  tiles.slice(0, count).forEach(([label, value], i) => {
     const x = pad + (i % 2) * (tw + gap);
     const ty = top + Math.floor(i / 2) * (th + gap);
     roundRect(g, x + 10, ty + 10, tw, th, 34, INK);
