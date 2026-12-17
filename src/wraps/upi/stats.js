@@ -2,6 +2,7 @@ import { merchantOf } from './merchant.js';
 
 const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 const CHAI_MAX = 30; // a "chai-sized" payment, in rupees
+const SMALL_MAX = 50; // "it's only fifty rupees"
 
 function dayKey(d) {
   return `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`;
@@ -117,6 +118,117 @@ export function computeStats(txns) {
     }),
   };
 
+  // Stage 4: the extra cards, badges and personalities.
+  const named = (t) => t.name !== 'Other' && t.name !== 'UPI payment';
+
+  // Your usual: the same amount at the same place, over and over.
+  const pairs = new Map();
+  for (const t of out.filter(named)) {
+    const k = `${t.name}|${Math.round(t.amount)}`;
+    const u = pairs.get(k) || { name: t.name, category: t.category, amount: Math.round(t.amount), count: 0 };
+    u.count++;
+    pairs.set(k, u);
+  }
+  const usual = [...pairs.values()].sort((a, b) => b.count - a.count || a.amount - b.amount)[0];
+
+  // Streaks: the longest run of days with a payment, and the run still going at the end.
+  const dayList = [...perDay.values()]
+    .map((d) => new Date(d.date.getFullYear(), d.date.getMonth(), d.date.getDate()))
+    .sort((a, b) => a - b);
+  const streak = { longest: 0, longestFrom: null, longestTo: null, current: 0, currentFrom: null };
+  let runFrom = dayList[0];
+  let run = 0;
+  dayList.forEach((d, i) => {
+    run = i && Math.round((d - dayList[i - 1]) / 86400000) === 1 ? run + 1 : 1;
+    if (run === 1) runFrom = d;
+    if (run > streak.longest) Object.assign(streak, { longest: run, longestFrom: runFrom, longestTo: d });
+  });
+  streak.current = run;
+  streak.currentFrom = runFrom;
+
+  // Odd ones: ₹1 payments, and the same payment twice within a minute (the panic double tap).
+  const oneRupee = out.filter((t) => t.amount <= 1).length;
+  let doubleTaps = 0;
+  if (hasTimes) {
+    const mins = (t) => +t.time.slice(0, 2) * 60 + +t.time.slice(3, 5);
+    for (let i = 1; i < out.length; i++) {
+      const a = out[i - 1];
+      const b = out[i];
+      if (
+        a.time &&
+        b.time &&
+        dayKey(a.date) === dayKey(b.date) &&
+        a.name === b.name &&
+        a.amount === b.amount &&
+        Math.abs(mins(b) - mins(a)) <= 1
+      )
+        doubleTaps++;
+    }
+  }
+  const smallChange = out.filter((t) => t.amount <= SMALL_MAX);
+
+  // Bills and subscriptions: the same place, about the same amount, in 3 or more months.
+  const recurring = new Map();
+  for (const t of out.filter(named)) {
+    if (t.category === 'invest' || t.amount > 3000) continue;
+    const r = recurring.get(t.name) || { name: t.name, amounts: [], months: new Set(), total: 0 };
+    r.amounts.push(t.amount);
+    r.months.add(`${t.date.getFullYear()}-${t.date.getMonth()}`);
+    r.total += t.amount;
+    recurring.set(t.name, r);
+  }
+  const subs = [...recurring.values()]
+    .filter((r) => {
+      if (r.months.size < 3 || r.amounts.length > r.months.size * 1.5) return false;
+      const sorted = [...r.amounts].sort((a, b) => a - b);
+      const mid = sorted[Math.floor(sorted.length / 2)];
+      return r.amounts.filter((a) => Math.abs(a - mid) <= mid * 0.05).length >= Math.max(3, r.amounts.length * 0.75);
+    })
+    .map((r) => ({ name: r.name, months: r.months.size, total: r.total }))
+    .sort((a, b) => b.total - a.total);
+
+  // Diwali week (3 days either side) against an ordinary week.
+  const festival = (() => {
+    const d = DIWALI[first.getFullYear()] || DIWALI[last.getFullYear()];
+    if (!d) return null;
+    const [y, m, dd] = d;
+    const from = new Date(y, m, dd - 3);
+    const to = new Date(y, m, dd + 3, 23, 59);
+    if (from < first || to > new Date(last.getFullYear(), last.getMonth(), last.getDate(), 23, 59)) return null;
+    const inWeek = out.filter((t) => t.date >= from && t.date <= to);
+    const rest = spent - sum(inWeek);
+    const normalWeek = (rest / Math.max(1, days - 7)) * 7;
+    return { date: new Date(y, m, dd), count: inWeek.length, amount: sum(inWeek), times: sum(inWeek) / normalWeek };
+  })();
+  const newYearsEve = out.filter((t) => t.date.getMonth() === 11 && t.date.getDate() === 31).length;
+
+  // Who owes whom: people you both paid and got money from.
+  const people = new Map();
+  const person = (name) => people.get(name) || { name, paid: 0, paidAmount: 0, got: 0, gotAmount: 0 };
+  for (const t of out.filter((x) => named(x) && x.category === 'other')) {
+    const p = person(t.name);
+    p.paid++;
+    p.paidAmount += t.amount;
+    people.set(t.name, p);
+  }
+  for (const t of ins.filter(named)) {
+    if (!people.has(t.name)) continue;
+    const p = people.get(t.name);
+    p.got++;
+    p.gotAmount += t.amount;
+  }
+  const whom = [...people.values()].filter((p) => p.got > 0).sort((a, b) => b.paid + b.got - (a.paid + a.got));
+
+  const weekend = out.filter((t) => t.date.getDay() === 0 || t.date.getDay() === 6).length;
+  const early = hasTimes ? out.filter((t) => t.time && +t.time.slice(0, 2) < 8).length : 0;
+  const coffee = cat('coffee').length;
+  const shopping = cat('shopping');
+  const eatout = cat('eatout').length;
+  const investMonths = new Set(cat('invest').map((t) => `${t.date.getFullYear()}-${t.date.getMonth()}`)).size;
+  const saleSplurge = shopping.some((t) => t.amount >= 5000 && (t.date.getMonth() === 9 || t.date.getMonth() === 10));
+  const metro = out.filter((t) => /metro|bmrcl|dmrc/i.test(t.name)).length;
+  const roundFigures = out.filter((t) => t.amount >= 100 && t.amount % 100 === 0).length;
+
   const stats = {
     from: first,
     to: last,
@@ -145,47 +257,285 @@ export function computeStats(txns) {
     byHour,
     peakHour,
     race,
+    usual,
+    streak,
+    oneRupee,
+    doubleTaps,
+    small: { count: smallChange.length, amount: sum(smallChange), max: SMALL_MAX },
+    subs,
+    festival,
+    newYearsEve,
+    whom,
+    weekend: weekend / out.length,
+    early,
+    coffee,
+    shopping: shopping.length,
+    eatout,
+    investMonths,
+    saleSplurge,
+    metro,
+    roundFigures,
   };
-  stats.persona = persona(stats);
+  const [primary, second] = personaOf(stats);
+  stats.persona = primary;
+  stats.trait = second;
+  stats.badges = BADGES.filter((b) => b.test(stats));
   return stats;
 }
 
-export const PERSONAS = [
+// Diwali, by year: [year, month (0-based), day].
+const DIWALI = {
+  2023: [2023, 10, 12],
+  2024: [2024, 10, 1],
+  2025: [2025, 9, 20],
+  2026: [2026, 10, 8],
+  2027: [2027, 9, 29],
+  2028: [2028, 9, 17],
+};
+
+// Badges to collect. Each person unlocks the ones their statement earns.
+export const BADGES = [
   {
-    id: 'midnight',
-    test: (s) => s.hasTimes && s.late.share >= 0.12,
-    name: 'The Midnight Spender',
-    line: 'Your UPI PIN knows what 1 am looks like.',
+    id: 'chai100',
+    icon: '🍵',
+    name: 'Chai Century',
+    why: '100+ chai-sized payments',
+    test: (s) => s.chai.count >= 100,
   },
   {
-    id: 'delivery',
-    test: (s) => s.food.count / s.payments >= 0.15,
-    name: 'The Delivery Devotee',
-    line: 'Your kitchen is mostly decorative.',
+    id: 'twoam',
+    icon: '⏰',
+    name: '2 AM Club',
+    why: 'Paid for things between 1 and 4 am',
+    test: (s) => s.hasTimes && s.byHour[1] + s.byHour[2] + s.byHour[3] >= 3,
   },
+  { id: 'metro', icon: '🚇', name: 'Metro Regular', why: '50+ metro rides', test: (s) => s.metro >= 50 },
+  { id: 'sale', icon: '🛍️', name: 'Sale Victim', why: 'A ₹5,000+ order in sale season', test: (s) => s.saleSplurge },
+  {
+    id: 'subs',
+    icon: '📺',
+    name: 'Subscription Collector',
+    why: '3+ things on repeat every month',
+    test: (s) => s.subs.length >= 3,
+  },
+  { id: 'delivery', icon: '🛵', name: 'Delivery Regular', why: '100+ food orders', test: (s) => s.food.count >= 100 },
   {
     id: 'quick',
-    test: (s) => s.quick.count / s.payments >= 0.12,
-    name: 'The 10-Minute Maximalist',
-    line: 'Why plan ahead when it arrives before the kettle boils?',
+    icon: '⚡',
+    name: '10-Minute Addict',
+    why: '50+ quick-commerce orders',
+    test: (s) => s.quick.count >= 50,
   },
   {
-    id: 'tapri',
-    test: (s) => s.chai.count / s.payments >= 0.3,
-    name: 'The Tapri Loyalist',
-    line: 'Small payments, big loyalty. The chai wala knows your order.',
+    id: 'owl',
+    icon: '🦉',
+    name: 'Night Owl',
+    why: '1 in 10 payments after 11 pm',
+    test: (s) => s.hasTimes && s.late.share >= 0.1,
   },
+  { id: 'early', icon: '🌅', name: 'Early Bird', why: '20+ payments before 8 am', test: (s) => s.early >= 20 },
   {
-    id: 'commuter',
-    test: (s) => s.travel.count / s.payments >= 0.15,
-    name: 'The Auto-Hailer',
-    line: 'Always on the move, always "5 mins away".',
+    id: 'streak',
+    icon: '🔥',
+    name: 'Streak Master',
+    why: '30 days in a row with a payment',
+    test: (s) => s.streak.longest >= 30,
   },
   {
     id: 'explorer',
-    test: (s) => s.uniqueMerchants >= 120,
+    icon: '🧭',
+    name: 'Explorer',
+    why: 'Paid 50+ different places',
+    test: (s) => s.uniqueMerchants >= 50,
+  },
+  {
+    id: 'loyal',
+    icon: '💛',
+    name: 'Loyal Customer',
+    why: '200+ payments to one place',
+    test: (s) => (s.topByCount[0]?.count || 0) >= 200,
+  },
+  {
+    id: 'bigday',
+    icon: '🎉',
+    name: 'Big Day Out',
+    why: '10+ payments in a single day',
+    test: (s) => s.busiestDay.count >= 10,
+  },
+  {
+    id: 'round',
+    icon: '🎯',
+    name: 'Round Figures',
+    why: '10+ payments of exact hundreds',
+    test: (s) => s.roundFigures >= 10,
+  },
+  {
+    id: 'small',
+    icon: '🪙',
+    name: 'Small Change',
+    why: '200+ payments of ₹50 or less',
+    test: (s) => s.small.count >= 200,
+  },
+  {
+    id: 'weekend',
+    icon: '🏖️',
+    name: 'Weekend Warrior',
+    why: '40% of payments on weekends',
+    test: (s) => s.weekend >= 0.4,
+  },
+  { id: 'coffee', icon: '☕', name: 'Coffee Snob', why: '20+ café coffees', test: (s) => s.coffee >= 20 },
+  {
+    id: 'cabs',
+    icon: '🛺',
+    name: 'Auto Pilot',
+    why: '100+ cab, auto or metro rides',
+    test: (s) => s.travel.count >= 100,
+  },
+  {
+    id: 'treasurer',
+    icon: '🧾',
+    name: 'Group Treasurer',
+    why: 'Paid friends 20+ times',
+    test: (s) => s.whom.reduce((n, p) => n + p.paid, 0) >= 20,
+  },
+  {
+    id: 'sip',
+    icon: '📈',
+    name: 'SIP Sipper',
+    why: 'Invested in 6+ different months',
+    test: (s) => s.investMonths >= 6,
+  },
+  { id: 'onerupee', icon: '🧐', name: '₹1 Mystery', why: 'Paid exactly ₹1. Why?', test: (s) => s.oneRupee >= 1 },
+  {
+    id: 'doubletap',
+    icon: '👆',
+    name: 'Panic Double Tap',
+    why: 'The same payment twice in a minute',
+    test: (s) => s.doubleTaps >= 1,
+  },
+];
+
+// Personalities, in priority order: the first one a statement scores 1+ on is
+// theirs. The next-strongest becomes their second trait. Each has a kind line
+// and a roast; the roasts tease habits, never money troubles, religion, caste
+// or region.
+const share = (n, s) => n / s.payments;
+export const PERSONAS = [
+  {
+    id: 'midnight',
+    name: 'The Midnight Spender',
+    trait: 'with night-owl tendencies',
+    score: (s) => (s.hasTimes ? s.late.share / 0.12 : 0),
+    line: 'Your UPI PIN knows what 1 am looks like.',
+    roast: 'Nothing good is bought after midnight. You have tested this theory. A lot.',
+  },
+  {
+    id: 'delivery',
+    name: 'The Delivery Devotee',
+    trait: 'with delivery-app loyalty',
+    score: (s) => share(s.food.count, s) / 0.15,
+    line: 'Your kitchen is mostly decorative.',
+    roast: 'Your stove still has the plastic on. The delivery guy has a key, probably.',
+  },
+  {
+    id: 'quick',
+    name: 'The 10-Minute Maximalist',
+    trait: 'with 10-minute urges',
+    score: (s) => share(s.quick.count, s) / 0.12,
+    line: 'Why plan ahead when it arrives before the kettle boils?',
+    roast: 'You have never made a shopping list. Ten minutes is your whole strategy.',
+  },
+  {
+    id: 'tapri',
+    name: 'The Tapri Loyalist',
+    trait: 'with Tapri tendencies',
+    score: (s) => share(s.chai.count, s) / 0.3,
+    line: 'Small payments, big loyalty. The chai wala knows your order.',
+    roast: 'The chai wala knows your order, your mood and your excuses.',
+  },
+  {
+    id: 'commuter',
+    name: 'The Auto-Hailer',
+    trait: 'with auto-hailing reflexes',
+    score: (s) => share(s.travel.count, s) / 0.15,
+    line: 'Always on the move, always "5 mins away".',
+    roast: '"5 mins away" is your whole personality. It is never 5 minutes.',
+  },
+  {
+    id: 'cafe',
+    name: 'The Café Hopper',
+    trait: 'with café habits',
+    score: (s) => share(s.coffee, s) / 0.06,
+    line: 'Laptop, latte, repeat.',
+    roast: 'You call it working from a café. The café calls it rent.',
+  },
+  {
+    id: 'shopper',
+    name: 'The Add-to-Cart Athlete',
+    trait: 'with add-to-cart reflexes',
+    score: (s) => share(s.shopping, s) / 0.1,
+    line: 'Retail therapy, practised professionally.',
+    roast: 'Your delivery guy knows your building better than your neighbours do.',
+  },
+  {
+    id: 'eatout',
+    name: 'The Darshini Regular',
+    trait: 'with darshini loyalty',
+    score: (s) => share(s.eatout, s) / 0.12,
+    line: 'Fast dosas, standing tables, happy life.',
+    roast: 'You have eaten more dosas standing up than sitting down.',
+  },
+  {
+    id: 'treasurer',
+    name: 'The Group Treasurer',
+    trait: 'with treasurer duties',
+    score: (s) =>
+      share(
+        s.whom.reduce((n, p) => n + p.paid, 0),
+        s
+      ) / 0.08,
+    line: 'You pay first and trust people to pay you back.',
+    roast: 'You paid for the group again. "I\'ll send it later," they said. Later never came.',
+  },
+  {
+    id: 'weekend',
+    name: 'The Weekend Warrior',
+    trait: 'with weekend energy',
+    score: (s) => s.weekend / 0.45,
+    line: 'You live for the weekend, and your UPI agrees.',
+    roast: 'Monday to Friday: monk mode. Saturday: never heard of it.',
+  },
+  {
+    id: 'subs',
+    name: 'The Subscription Collector',
+    trait: 'with a subscription habit',
+    score: (s) => s.subs.length / 5,
+    line: 'Everything on autopay, nothing to remember.',
+    roast: 'You pay every month for at least one app you forgot you have.',
+  },
+  {
+    id: 'early',
+    name: 'The Early Bird',
+    trait: 'with early-bird habits',
+    score: (s) => share(s.early, s) / 0.2,
+    line: 'Up before the shops, paying before the rush.',
+    roast: 'Paying for things before 8 am. Who hurt you?',
+  },
+  {
+    id: 'investor',
+    name: 'The Quiet Investor',
+    trait: 'with investor discipline',
+    score: (s) => s.investMonths / 10,
+    line: 'Spends a little, saves a little. Annoyingly sensible.',
+    roast: 'Your SIP is the only thing in your life that shows up on time.',
+  },
+  {
+    id: 'explorer',
     name: 'The Scan-Everything Explorer',
+    trait: 'with explorer energy',
+    score: (s) => s.uniqueMerchants / 120,
     line: 'New shop, new QR, no hesitation.',
+    roast: 'You have scanned more QR codes than you have read books.',
   },
 ];
 
@@ -194,8 +544,13 @@ export const DEFAULT_PERSONA = {
   id: 'steady',
   name: 'The Steady Scanner',
   line: 'Consistent, sensible, and quietly running the economy.',
+  roast: 'No chaos, no drama, no 2 am orders. Honestly, a bit suspicious.',
 };
 
-function persona(s) {
-  return PERSONAS.find((p) => p.test(s)) || DEFAULT_PERSONA;
+// [personality, second trait or null]
+function personaOf(s) {
+  const scored = PERSONAS.map((p) => ({ p, score: p.score(s) }));
+  const primary = scored.find((x) => x.score >= 1)?.p || DEFAULT_PERSONA;
+  const second = scored.filter((x) => x.p !== primary && x.score >= 0.6).sort((a, b) => b.score - a.score)[0];
+  return [primary, second ? second.p.trait : null];
 }

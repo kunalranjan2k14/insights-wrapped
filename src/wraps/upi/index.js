@@ -28,6 +28,8 @@ const LOADING_STEPS = ['Finding every payment…', 'Recognising merchants…', '
 // "Predict yourself": the personality picked on the home screen, checked at the end.
 // Kept only in memory, like everything else.
 let guess = null;
+// Tone of the story: 'roast' (default) or 'nice'. Also only in memory.
+let mode = 'roast';
 const ALL_PERSONAS = [...PERSONAS, DEFAULT_PERSONA];
 
 // How to get a statement, per app or bank: two steps there, then step 3 here.
@@ -99,6 +101,10 @@ export function mount(error) {
         <input id="file" class="sr-only" type="file" multiple accept=".pdf,.csv,.xlsx,.xls,.txt,application/pdf,text/csv" />
         <button class="btn btn-ghost" id="sample">Try with sample data</button>
         <p class="formats">PDF, Excel or CSV from PhonePe, Google Pay, Paytm or your bank.</p>
+        <div class="mode" role="group" aria-label="Tone">
+          <button class="mode-btn" data-mode="roast" aria-pressed="${mode === 'roast'}">🔥 Roast me</button>
+          <button class="mode-btn" data-mode="nice" aria-pressed="${mode === 'nice'}">🤗 Be nice</button>
+        </div>
       </div>
 
       <div class="airplane${navigator.onLine ? '' : ' offline'}" role="status">${PLANE}<span class="airplane-text">${airplaneText()}</span></div>
@@ -154,6 +160,13 @@ export function mount(error) {
   const sample = () => start(sampleTransactions(), true);
   app.querySelector('#sample').addEventListener('click', sample);
   app.querySelector('#sample-after-error')?.addEventListener('click', sample);
+
+  app.querySelectorAll('[data-mode]').forEach((b) =>
+    b.addEventListener('click', () => {
+      mode = b.dataset.mode;
+      app.querySelectorAll('[data-mode]').forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
+    })
+  );
 
   // Predict yourself
   const note = app.querySelector('.predict-note');
@@ -428,7 +441,7 @@ function start(txns, isSample, problems = []) {
     mount('No payments found in that file.');
     return;
   }
-  const cards = buildCards(stats, { guess, isSample });
+  const cards = buildCards(stats, { guess, isSample, mode });
   if (isSample) cards[0].html = cards[0].html.replace('<p class="kicker">', '<p class="kicker">Sample data · ');
   if (problems.length) showToast(`Skipped ${problems.length} file${problems.length > 1 ? 's' : ''} we couldn't read`);
 

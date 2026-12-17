@@ -752,3 +752,41 @@ export function mountCountGuess(card, count) {
     buzz(20);
   });
 }
+
+// --- Badges: a grid to collect. Tap one to see what it's for.
+export function badgesHtml(s, all) {
+  const got = new Set(s.badges.map((b) => b.id));
+  return `<div class="badges" data-interactive role="group" aria-label="Badges">${all
+    .map((b) =>
+      got.has(b.id)
+        ? `<button class="badge got" data-badge="${b.id}" aria-label="${e(b.name)}">${b.icon}</button>`
+        : `<button class="badge" data-badge="${b.id}" aria-label="Locked: ${e(b.name)}">🔒</button>`
+    )
+    .join('')}</div>
+    <p class="badge-why" aria-live="polite">Tap a badge to see what it's for.</p>`;
+}
+export function mountBadges(card, all) {
+  const why = card.querySelector('.badge-why');
+  card.querySelectorAll('.badge').forEach((btn) =>
+    btn.addEventListener('click', () => {
+      const b = all.find((x) => x.id === btn.dataset.badge);
+      const got = btn.classList.contains('got');
+      card.querySelectorAll('.badge').forEach((x) => x.classList.toggle('picked', x === btn));
+      why.textContent = got ? `${b.icon} ${b.name}: ${b.why}.` : `Locked. ${b.name}: ${b.why}.`;
+      sfx(got ? 'coins' : 'card');
+      buzz(15);
+    })
+  );
+}
+
+// Three numbers to pick from, the real one among them, in a fixed shuffled order.
+export function numberChoices(n) {
+  const opts = [...new Set([n, n + 2, Math.max(1, n - 1), n + 4])].slice(0, 3);
+  const order = n % 3;
+  const labels = [...opts.slice(order), ...opts.slice(0, order)];
+  return { labels: labels.map(String), answer: labels.indexOf(n) };
+}
+
+// Diwali week against a normal week, as one of three buckets.
+export const FESTIVAL_BUCKETS = ['About the same', 'About 2×', '3× or more'];
+export const festivalBucket = (times) => (times < 1.5 ? 0 : times < 2.5 ? 1 : 2);

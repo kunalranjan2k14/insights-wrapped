@@ -97,6 +97,22 @@ with sync_playwright() as p:
     page.wait_for_selector("#sample")
     page.click('[data-persona="midnight"]')  # unpick, so later runs have no verdict
     check("predict: chip can be unpicked", page.get_attribute('[data-persona="midnight"]', "aria-pressed") == "false")
+    # Roast or nice: the switch on the home screen changes the story's words.
+    check("tone: roast is picked by default", page.get_attribute('[data-mode="roast"]', "aria-pressed") == "true")
+    page.click("#sample")
+    page.wait_for_selector(".card.active")
+    roast_zing = page.text_content(".card.active .zing")
+    page.click(".close")
+    page.wait_for_selector("#sample")
+    page.click('[data-mode="nice"]')
+    check("tone: be nice can be picked", page.get_attribute('[data-mode="nice"]', "aria-pressed") == "true")
+    page.click("#sample")
+    page.wait_for_selector(".card.active")
+    nice_zing = page.text_content(".card.active .zing")
+    check("tone: the story's words change", roast_zing and nice_zing and roast_zing != nice_zing, f"{roast_zing!r} / {nice_zing!r}")
+    page.click(".close")
+    page.wait_for_selector("#sample")
+    page.click('[data-mode="roast"]')
 
     # 3) Each statement layout parses to the right totals.
     for f in ["bank-a.csv", "bank-b.xlsx", "bank-c.pdf", "app-d-locked.pdf"]:
@@ -164,7 +180,7 @@ with sync_playwright() as p:
             sp.click('[data-persona="midnight"]')
             sp.click("#sample")
             sp.wait_for_selector(".card.active")
-            for _ in range(20):
+            for _ in range(30):
                 sp.keyboard.press("ArrowRight")
             sp.wait_for_function("document.querySelector('.share-preview')?.src?.startsWith('blob:')", timeout=10000)
             sp.wait_for_timeout(1500)
@@ -478,6 +494,30 @@ with sync_playwright() as p:
     end = int((g.text_content(".card.active .big") or "0").replace(",", ""))
     check("chai: counter ends on the real count", end == total, f"{end} vs {total}")
 
+    # 12) Stage 4: new cards, badges, who owes whom.
+    for cid in ["usual", "small", "odd", "subs", "festival", "whom"]:
+        check(f"stage 4: {cid} card is in the story", goto_card(cid))
+        answer_quiz(cid)
+    goto_card("small")
+    check("small: total counts up after the answer", "?" not in g.text_content(".card.active .big"))
+    goto_card("subs")
+    check("subs: the list shows after the answer", g.locator(".card.active .rank:not([hidden]) li").count() >= 2)
+    goto_card("festival")
+    check("festival: the multiple shows after the answer", "×" in g.text_content(".card.active .big"))
+    goto_card("whom")
+    check("whom: friends' names on screen after the answer", g.locator(".card.active .rank.owes:not([hidden]) li").count() == 3)
+    whom_share = g.evaluate("""() => { const c = document.querySelector('.card.active'); return c.querySelector('.card-wa')?.href || '' }""")
+    check("whom: WhatsApp text has no names or money", whom_share and "Rahul" not in unquote(whom_share) and "₹" not in unquote(whom_share), unquote(whom_share)[:120])
+    check("badges card is in the story", goto_card("badges"))
+    got = g.locator(".card.active .badge.got")
+    check("badges: some unlocked, some locked", got.count() >= 3 and g.locator(".card.active .badge:not(.got)").count() >= 1)
+    got.first.click()
+    g.wait_for_timeout(200)
+    why = g.text_content(".card.active .badge-why").strip()
+    check("badges: tapping one says what it's for", ":" in why and "Tap a badge" not in why, why)
+    check("badges: still on the card after tapping", on("badges"))
+    check("every card has a tone line", g.locator(".card .zing").count() >= len(ids) - 1)
+
     # Personality: the reel keeps spinning until you stop it.
     goto_card("persona")
     g.wait_for_timeout(1500)
@@ -491,6 +531,10 @@ with sync_playwright() as p:
     g.wait_for_selector(".card.active .persona-name.landed", timeout=5000)
     check("persona: lands on your personality", g.text_content(".card.active .persona-name").strip() == g.get_attribute(".card.active .persona-name", "data-final"))
     check("persona: still on the card after stopping", on("persona"))
+    g.wait_for_timeout(1200)
+    fits = g.evaluate("""() => { const n = document.querySelector('.card.active .persona-name'); const r = n.getBoundingClientRect(); return r.left >= -1 && r.right <= innerWidth + 1 }""")
+    check("persona: the name fits on screen", fits)
+    check("persona: shows a second trait", (g.text_content(".card.active .trait") or "").strip().startswith("…with"))
     tally = (g.text_content(".card.active .tally") or "").strip()
     check("persona: total self-awareness across your games", "%" in tally and "games" in tally, tally)
     mg.close()

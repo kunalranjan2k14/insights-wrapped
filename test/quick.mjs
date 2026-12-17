@@ -139,21 +139,21 @@ test('Stats for the 2025 sample year', () => {
   assert.equal(ymd(s.from), '2025-01-01');
   assert.equal(ymd(s.to), '2025-12-31');
   assert.equal(s.days, 365);
-  assert.equal(s.payments, 1953);
-  assert.equal(s.received, 30);
-  assert.equal(s.spent, 675523);
+  assert.equal(s.payments, 2010);
+  assert.equal(s.received, 44);
+  assert.equal(s.spent, 709897);
   assert.deepEqual(
     s.topByCount.map((m) => [m.name, m.count]),
     [
       ['Raghu Tea Stall', 389],
-      ['Swiggy', 250],
+      ['Swiggy', 252],
       ['Rapido', 207],
       ['Sri Sai Darshini', 160],
       ['Namma Metro', 157],
     ]
   );
-  assert.equal(s.chai.count, 389);
-  assert.equal(s.food.count, 394);
+  assert.equal(s.chai.count, 390);
+  assert.equal(s.food.count, 396);
   assert.equal(s.late.count, 66);
   assert.equal(s.late.top, 'Zomato');
   assert.deepEqual([s.biggest.name, s.biggest.amount, ymd(s.biggest.date)], ['Flipkart', 24999, '2025-10-18']);
@@ -220,7 +220,7 @@ test('Loading teaser lines come from the data and never mention money', () => {
   const s = computeStats(sampleTransactions(2025));
   const lines = teaserLines(s);
   assert.ok(lines.length >= 3);
-  assert.match(lines[0], /1,953 payments/);
+  assert.match(lines[0], /2,010 payments/);
   for (const l of lines) assert.doesNotMatch(l, /₹|\brs\b|rupee/i);
 });
 
@@ -369,4 +369,78 @@ test('this-or-that carries money for the second round', async () => {
   const { versusPair } = await import('../src/wraps/upi/games.js');
   const pair = versusPair(computeStats(sampleTransactions(2025)));
   assert.ok(pair.every((p) => typeof p[2] === 'number' && p[2] > 0));
+});
+
+test('Stage 4: usual, odd ones, subscriptions, Diwali week, who owes whom, badges', async () => {
+  const { BADGES } = await import('../src/wraps/upi/stats.js');
+  const s = computeStats(sampleTransactions(2025));
+  assert.deepEqual([s.usual.name, s.usual.amount], ['Raghu Tea Stall', 17]);
+  assert.equal(s.oneRupee, 1);
+  assert.equal(s.doubleTaps, 1);
+  assert.deepEqual(
+    s.subs.map((x) => x.name),
+    ['BESCOM', 'Airtel', 'Spotify']
+  );
+  assert.ok(s.festival.times > 1.5, 'Diwali week stands out in the sample');
+  // Friends you both paid and got money from, most back-and-forth first.
+  assert.equal(s.whom[0].name, 'Rahul S');
+  assert.ok(s.whom.every((p) => p.paid > 0 && p.got > 0));
+  // Badges: some unlocked, never all, each from the master list.
+  assert.ok(s.badges.length >= 3 && s.badges.length < BADGES.length);
+  assert.ok(s.badges.every((b) => BADGES.includes(b)));
+  assert.ok(s.badges.some((b) => b.id === 'onerupee') && s.badges.some((b) => b.id === 'doubletap'));
+});
+
+test('Stage 4: odd ones, streaks and subscriptions on a tiny statement', () => {
+  const t = (d, time, amount, narration) => ({ date: new Date(2026, 0, d), time, amount, type: 'debit', narration });
+  const txns = [
+    t(1, '10:00', 1, 'UPI/DR/1/RAHUL S/HDFC/r@okaxis/Test'),
+    t(2, '13:41', 412, 'UPI/DR/2/SWIGGY/YESB/swiggy@ybl/P'),
+    t(2, '13:42', 412, 'UPI/DR/3/SWIGGY/YESB/swiggy@ybl/P'),
+    t(3, '09:00', 50, 'UPI/DR/4/RAGHU TEA STALL/YESB/q@ybl/P'),
+    t(9, '09:00', 50, 'UPI/DR/5/RAGHU TEA STALL/YESB/q@ybl/P'),
+  ];
+  const s = computeStats(txns);
+  assert.equal(s.oneRupee, 1);
+  assert.equal(s.doubleTaps, 1);
+  assert.equal(s.streak.longest, 3);
+  assert.equal(s.subs.length, 0);
+  assert.equal(s.festival, null, 'no Diwali in January');
+  assert.deepEqual(s.whom, []);
+});
+
+test('Stage 4: 15 personalities, a second trait, and roast or nice copy on every card', async () => {
+  const { PERSONAS, DEFAULT_PERSONA } = await import('../src/wraps/upi/stats.js');
+  const all = [...PERSONAS, DEFAULT_PERSONA];
+  assert.equal(all.length, 15);
+  assert.equal(new Set(all.map((p) => p.id)).size, 15);
+  assert.ok(all.every((p) => p.line && p.roast));
+  assert.ok(PERSONAS.every((p) => /^with /.test(p.trait)));
+  const s = computeStats(sampleTransactions(2025));
+  assert.equal(s.persona.id, 'delivery');
+  assert.match(s.trait, /^with /);
+  const roast = buildCards(s, { mode: 'roast' });
+  const nice = buildCards(s, { mode: 'nice' });
+  for (const id of ['usual', 'small', 'odd', 'subs', 'festival', 'whom', 'badges']) {
+    assert.ok(
+      roast.some((c) => c.id === id),
+      `${id} card is in the story`
+    );
+  }
+  for (let i = 0; i < roast.length; i++) {
+    assert.notEqual(roast[i].html, nice[i].html, `${roast[i].id} changes with the tone`);
+  }
+  assert.ok(roast.find((c) => c.id === 'persona').html.includes(s.persona.roast));
+  assert.ok(nice.find((c) => c.id === 'persona').html.includes(s.persona.line));
+});
+
+test("Stage 4: share cards never carry money or a friend's name", () => {
+  const s = computeStats(sampleTransactions(2025));
+  const friends = s.whom.map((p) => p.name);
+  for (const c of buildCards(s)) {
+    if (!c.share) continue;
+    const all = [c.share.kicker, c.share.big, c.share.line, c.share.text].join(' ');
+    assert.doesNotMatch(all, /₹|\brs\b|rupee/i, `${c.id} share has no money`);
+    for (const f of friends) assert.ok(!all.includes(f), `${c.id} share has no friend's name`);
+  }
 });

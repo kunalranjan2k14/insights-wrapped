@@ -1,5 +1,5 @@
 import { num, rupees, rupeesFull, day, month, dayYear, escapeHtml as e, plural } from '../../core/format.js';
-import { PERSONAS, DEFAULT_PERSONA } from './stats.js';
+import { PERSONAS, DEFAULT_PERSONA, BADGES } from './stats.js';
 import {
   guessHtml,
   mountGuess,
@@ -32,12 +32,17 @@ import {
   countGuessHtml,
   mountCountGuess,
   unhide,
+  badgesHtml,
+  mountBadges,
+  numberChoices,
+  FESTIVAL_BUCKETS,
+  festivalBucket,
 } from './games.js';
 
 const WHATSAPP = `<svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5a9.5 9.5 0 0 0-8.2 14.3L2.5 21.5l4.8-1.3A9.5 9.5 0 1 0 12 2.5Z" fill="#fff" stroke="#1a1033" stroke-width="1.6"/><path d="M8.6 7.6c.3-.6.6-.6.9-.6h.6c.2 0 .4 0 .6.5l.8 1.9c.1.3 0 .5-.1.7l-.6.7c-.1.2-.2.4 0 .6.6 1 1.6 2 2.7 2.6.2.1.4.1.6-.1l.7-.8c.2-.2.4-.3.7-.2l1.8.9c.3.1.4.3.4.5 0 .6-.3 1.4-1 1.8-.7.4-1.6.5-3.2-.1a10.6 10.6 0 0 1-5.2-5c-.6-1.4-.3-2.6.1-3.1Z" fill="#1a1033"/></svg>`;
 
 // Each card: { id, bg, fg, accent, html, count? } - count is an animated number { selector, to, format }
-export function buildCards(s, { guess, isSample } = {}) {
+export function buildCards(s, { guess, isSample, mode = 'roast' } = {}) {
   const cards = [];
   const years =
     s.from.getFullYear() === s.to.getFullYear()
@@ -372,6 +377,253 @@ export function buildCards(s, { guess, isSample } = {}) {
       <p class="lead">${e(day(s.busiestDay.date))}: ${plural(s.busiestDay.count, 'payment')} in one day.</p>`,
   });
 
+  if (s.usual && s.usual.count >= 5) {
+    const u = s.usual;
+    const fake = decoy(u.count);
+    cards.push({
+      id: 'usual',
+      mount: (el, { countUp }) =>
+        mountQuiz(el, {
+          answer: u.count > fake ? 0 : 1,
+          verdict: (right) => (right ? 'Right. You know your usual.' : 'Wrong way. Habits are sneaky.'),
+          onAnswer: countUp,
+        }),
+      // A shop or brand is named; a friend's name never leaves the phone. No amount.
+      share: {
+        kicker: 'My usual',
+        big: `${num(u.count)}×`,
+        line: u.category !== 'other' ? `the same order at ${u.name}` : 'the exact same payment',
+        text:
+          u.category !== 'other'
+            ? `My usual: the same order at ${u.name}, ${num(u.count)} times this year.`
+            : `I made the exact same UPI payment ${num(u.count)} times this year.`,
+      },
+      aurora: ['#ff3d7f', '#ffd23f', '#fff6e0'],
+      bg: '#00b386',
+      fg: '#fff6e0',
+      accent: '#ffd23f',
+      html: `
+        <p class="kicker">Your usual</p>
+        <p class="big name">${e(rupeesFull(u.amount))} at ${e(u.name === 'Other' ? 'the same place' : u.name)}</p>
+        ${quizHtml(`More or less than ${num(fake)} times?`, ['More', 'Less'])}
+        <p class="big held" data-count="${u.count}">?</p>
+        <p class="lead">times. Same place, same amount.</p>`,
+    });
+  }
+
+  if (s.small.count >= 20) {
+    const fake = decoy(s.small.amount, twoFigures);
+    cards.push({
+      id: 'small',
+      mount: (el, { countUp }) =>
+        mountQuiz(el, {
+          answer: s.small.amount > fake ? 0 : 1,
+          verdict: (right) => (right ? 'Right. You did the maths.' : 'Nope. Small change adds up.'),
+          onAnswer: countUp,
+        }),
+      share: {
+        kicker: 'Small change',
+        big: num(s.small.count),
+        line: 'tiny payments',
+        text: `${num(s.small.count)} tiny UPI payments this year. "It's only small change," I said.`,
+      },
+      aurora: ['#ffd23f', '#00b386', '#fff6e0'],
+      bg: '#4dc3ff',
+      fg: '#1a1033',
+      accent: '#ff3d7f',
+      html: `
+        <p class="kicker">Small change</p>
+        <p class="lead">${plural(s.small.count, 'payment')} of ${e(rupeesFull(s.small.max))} or less added up to</p>
+        <p class="big held" data-count="${Math.round(s.small.amount)}" data-format="rupees">₹?</p>
+        ${quizHtml(`More or less than ${rupees(fake)}?`, ['More', 'Less'])}`,
+    });
+  }
+
+  if (s.oneRupee || s.doubleTaps) {
+    cards.push({
+      id: 'odd',
+      mount: (el) =>
+        mountQuiz(el, {
+          answer: s.doubleTaps ? 0 : 1,
+          verdict: (right) =>
+            `${right ? 'Right.' : 'Nope.'} ${
+              s.doubleTaps
+                ? `You paid the same thing twice within a minute ${plural(s.doubleTaps, 'time')}.`
+                : 'No double taps. Steady thumb.'
+            }`,
+          onAnswer: () => el.querySelectorAll('[data-after-quiz]').forEach(unhide),
+        }),
+      share: {
+        kicker: 'The odd ones',
+        big: s.doubleTaps ? `${num(s.doubleTaps)}×` : `${num(s.oneRupee)}×`,
+        line: s.doubleTaps ? 'I paid for the same thing twice in a minute' : 'I paid exactly one rupee. Why?',
+        text: s.doubleTaps
+          ? `I paid for the same thing twice within a minute ${plural(s.doubleTaps, 'time')} this year. Panic double tap.`
+          : 'I made a UPI payment of exactly one rupee this year. Was it a test? Was it a dare?',
+      },
+      aurora: ['#7b5cff', '#ffd23f', '#fff6e0'],
+      bg: '#ff3d7f',
+      fg: '#fff6e0',
+      accent: '#ffd23f',
+      html: `
+        <p class="kicker">The odd ones</p>
+        <p class="big name">The panic double tap</p>
+        ${quizHtml('Did you ever pay for the same thing twice within a minute?', ['Yes', 'No'])}
+        <ul class="odd-list" data-after-quiz hidden>
+          <li><b>${num(s.doubleTaps)}</b> double ${s.doubleTaps === 1 ? 'tap' : 'taps'}: same place, same amount, same minute.</li>
+          <li><b>${num(s.oneRupee)}</b> ${s.oneRupee === 1 ? 'payment' : 'payments'} of exactly ₹1. Testing the account, or testing the friendship?</li>
+        </ul>`,
+    });
+  }
+
+  if (s.subs.length >= 2) {
+    const q = numberChoices(s.subs.length);
+    const total = s.subs.reduce((n, x) => n + x.total, 0);
+    cards.push({
+      id: 'subs',
+      mount: (el, { countUp }) =>
+        mountQuiz(el, {
+          answer: q.answer,
+          verdict: (right) => `${right ? 'Right.' : 'Nope.'} ${plural(s.subs.length, 'thing')} on repeat.`,
+          onAnswer: () => {
+            countUp();
+            el.querySelectorAll('[data-after-quiz]').forEach(unhide);
+          },
+        }),
+      share: {
+        kicker: 'On repeat',
+        big: num(s.subs.length),
+        line: 'bills and subscriptions, every month',
+        text: `${plural(s.subs.length, 'bill or subscription', 'bills and subscriptions')} on repeat on my UPI this year.`,
+      },
+      aurora: ['#ff3d7f', '#4dc3ff', '#fff6e0'],
+      bg: '#1a1033',
+      fg: '#fff6e0',
+      accent: '#4dc3ff',
+      html: `
+        <p class="kicker">On repeat</p>
+        <p class="big held" data-count="${s.subs.length}">?</p>
+        ${quizHtml('How many bills and subscriptions do you pay every month?', q.labels)}
+        <ol class="rank" data-after-quiz hidden>${s.subs
+          .slice(0, 5)
+          .map((x, i) => `<li><span>${i + 1}</span><span>${e(x.name)}</span><span>${num(x.months)} mo</span></li>`)
+          .join('')}</ol>
+        <p class="note" data-after-quiz hidden>${e(rupeesFull(total))} on autopilot this year.</p>`,
+    });
+  }
+
+  if (s.festival && s.festival.count >= 3) {
+    const f = s.festival;
+    const times = Math.round(f.times * 10) / 10;
+    cards.push({
+      id: 'festival',
+      mount: (el) =>
+        mountQuiz(el, {
+          answer: festivalBucket(f.times),
+          verdict: (right) => `${right ? 'Right.' : 'Nope.'} Diwali week was ${times}× a normal week.`,
+          onAnswer: () => {
+            el.querySelector('.big').textContent = `${times}×`;
+            el.querySelectorAll('[data-after-quiz]').forEach(unhide);
+          },
+        }),
+      share: {
+        kicker: 'Festive week',
+        big: `${times}×`,
+        line: 'a normal week, in Diwali week',
+        text: `Diwali week on my UPI: ${times}× a normal week.`,
+      },
+      aurora: ['#ffd23f', '#ff5a36', '#fff6e0'],
+      bg: '#7a1d4a',
+      fg: '#fff6e0',
+      accent: '#ffd23f',
+      fx: 'rain',
+      html: `
+        <div class="deco" style="right:-10px;top:10%;font-size:160px;opacity:.18">🪔</div>
+        <p class="kicker">Diwali week</p>
+        <p class="big">?</p>
+        ${quizHtml('Compared with a normal week, you spent…', FESTIVAL_BUCKETS)}
+        <p class="lead" data-after-quiz hidden>${plural(f.count, 'payment')} and ${e(rupeesFull(f.amount))} in the week around ${e(day(f.date))}.</p>`,
+    });
+  }
+
+  if (s.whom.length) {
+    const paid = s.whom.reduce((n, p) => n + p.paid, 0);
+    const back = s.whom.reduce((n, p) => n + p.got, 0);
+    const top = s.whom.slice(0, 3);
+    const best = top.reduce((a, b) => (b.got > a.got ? b : a));
+    cards.push({
+      id: 'whom',
+      mount: (el) => {
+        if (top.length < 2) return;
+        mountQuiz(el, {
+          answer: top.indexOf(best),
+          verdict: (right) =>
+            `${right ? 'Right.' : 'Nope.'} ${best.name} paid you back most often: ${plural(best.got, 'time')}.`,
+          onAnswer: () => el.querySelectorAll('[data-after-quiz]').forEach(unhide),
+        });
+      },
+      // Names stay on the phone: the shared card only has the counts.
+      share: {
+        kicker: 'Who owes whom',
+        big: `${num(paid)} vs ${num(back)}`,
+        line: 'I paid friends, they paid me back',
+        text: `I paid friends ${plural(paid, 'time')} this year. They paid me back ${plural(back, 'time')}. I'm keeping count now.`,
+      },
+      aurora: ['#ffd23f', '#00b386', '#fff6e0'],
+      bg: '#ffd23f',
+      fg: '#1a1033',
+      accent: '#7b5cff',
+      html: `
+        <p class="kicker">Who owes whom</p>
+        <p class="lead">You paid friends <b>${plural(paid, 'time')}</b>. They paid you back <b>${plural(back, 'time')}</b>.</p>
+        ${
+          top.length >= 2
+            ? quizHtml(
+                'Who pays you back most often?',
+                top.map((p) => p.name)
+              )
+            : ''
+        }
+        <ol class="rank owes" ${top.length >= 2 ? 'data-after-quiz hidden' : ''}>${s.whom
+          .slice(0, 3)
+          .map(
+            (p) =>
+              `<li><span>${e(p.name)}</span><span>you ${num(p.paid)}× · them ${num(p.got)}×</span><span>${
+                p.paidAmount >= p.gotAmount
+                  ? `owes ~${e(rupeesFull(p.paidAmount - p.gotAmount))}`
+                  : `you owe ~${e(rupeesFull(p.gotAmount - p.paidAmount))}`
+              }</span></li>`
+          )
+          .join('')}</ol>
+        <p class="note">Rough maths from your statement: dinners, splits and the "I'll send it later"s. Only you see these names.</p>`,
+    });
+  }
+
+  if (s.badges.length) {
+    cards.push({
+      id: 'badges',
+      mount: (el) => mountBadges(el, BADGES),
+      share: {
+        kicker: 'Badges unlocked',
+        big: `${s.badges.length}/${BADGES.length}`,
+        line: s.badges
+          .slice(0, 4)
+          .map((b) => b.name)
+          .join(' · '),
+        text: `I unlocked ${s.badges.length} of ${BADGES.length} badges on UPI Wrapped, including ${s.badges[0].name}.`,
+      },
+      aurora: ['#ffd23f', '#ff3d7f', '#4dc3ff'],
+      bg: '#fff6e0',
+      fg: '#1a1033',
+      accent: '#ff3d7f',
+      html: `
+        <p class="kicker">Badges unlocked</p>
+        <p class="big" data-count="${s.badges.length}">${s.badges.length}</p>
+        <p class="lead">of ${BADGES.length}. ${s.badges.length >= BADGES.length / 2 ? 'A proper collector.' : 'Room to grow.'}</p>
+        ${badgesHtml(s, BADGES)}`,
+    });
+  }
+
   cards.push({
     id: 'persona',
     mount: (el) => mountReel(el, slotNames(s.persona)),
@@ -382,8 +634,9 @@ export function buildCards(s, { guess, isSample } = {}) {
     html: `
       <p class="kicker">Your UPI personality</p>
       <p class="big name sweep persona-name" data-final="${e(s.persona.name)}">${e(s.persona.name)}</p>
+      ${s.trait ? `<p class="trait">…${e(s.trait)}</p>` : ''}
       <button class="btn btn-small reel-stop" data-interactive>✋ Tap to stop the reel</button>
-      <p class="lead">${e(s.persona.line)}</p>${guessLine(guess, s.persona, isSample)}
+      <p class="lead">${e(mode === 'roast' ? s.persona.roast : s.persona.line)}</p>${guessLine(guess, s.persona, isSample)}
       <p class="tally" hidden></p>
       <div class="share-frame glow"><img class="share-preview" alt="Your shareable card" /><span class="shine"></span></div>
       <div class="share-actions">
@@ -394,8 +647,40 @@ export function buildCards(s, { guess, isSample } = {}) {
       </div>`,
   });
 
+  // One extra line per card, in the tone they picked on the home screen.
+  for (const c of cards) {
+    const z = ZINGS[c.id];
+    if (z)
+      c.html = c.html.replace(
+        /(<p class="kicker">[^<]*<\/p>)/,
+        `$1<p class="zing">${e(z[mode === 'roast' ? 1 : 0])}</p>`
+      );
+  }
   return cards;
 }
+
+// [kind, roast] per card. Roasts tease habits, never money troubles, religion,
+// caste or region.
+export const ZINGS = {
+  intro: ['Every one of these kept your day moving.', 'Your thumb deserves a pension.'],
+  spent: ['Spent on living. That is what it is for.', 'Your UPI app is the most-used thing you own.'],
+  heatmap: ['A whole year, one square at a time.', 'Days without a payment: rarer than a quiet Monday.'],
+  clock: ['Everyone has a rhythm. This is yours.', 'Your wallet has a body clock. It is worse than yours.'],
+  top: ['Loyalty like this deserves a discount.', 'This is basically a relationship now.'],
+  race: ['Every place had its month to shine.', 'Places fought hard for you. Most of them lost.'],
+  versus: ['Both fine choices. One was just more fine.', 'We are not judging. We are counting.'],
+  chai: ['Small cups, steady comfort.', 'The tapri has you saved as a regular.'],
+  food: ['Good food, no washing up. Fair.', 'The delivery guy knows your gate better than your friends do.'],
+  late: ['Night owls keep the city running.', 'Nothing good is bought after midnight. You checked anyway.'],
+  big: ['Treat yourself, once in a while.', 'The big one. Your bank app remembers.'],
+  usual: ['Comfort is knowing exactly what you want.', 'You could pay this one in your sleep. You probably have.'],
+  small: ['Little joys, all year long.', '"It is only small change." Every single time.'],
+  odd: ['Everyone has a few. These are yours.', 'Your thumb, panicking, on the record.'],
+  subs: ['Set it and forget it. Sensible.', 'At least one of these, you forgot you had.'],
+  festival: ['A week to celebrate, and you did.', 'Your festive spirit came with a receipt.'],
+  whom: ['Good friends settle up. Eventually.', "You are the group's unofficial bank."],
+  badges: ['A collection worth showing off.', 'Achievement unlocked: an expensive hobby.'],
+};
 
 // "Predict yourself" verdict, if they picked one on the home screen.
 export function guessLine(guess, persona, isSample) {
