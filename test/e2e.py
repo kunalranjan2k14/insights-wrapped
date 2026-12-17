@@ -51,7 +51,7 @@ with sync_playwright() as p:
     # 2) Landing page: both buttons above the fold, guide, predict-yourself, airplane badge.
     page.goto(BASE)
     page.wait_for_timeout(1500)
-    for sel in ['label[for="file"]', "#sample"]:
+    for sel in ['.actions label[for="file"]', "#sample"]:
         box = page.locator(sel).bounding_box()
         check(f"{sel} is visible without scrolling", box and box["y"] + box["height"] <= 844, str(box))
     # Preview deck: swipe the front card away, tap to flip it.
@@ -71,8 +71,16 @@ with sync_playwright() as p:
     page.mouse.click(cx, cy)
     page.wait_for_timeout(500)
     check("deck: tapping flips the front card", page.locator('.deck .mini[data-pos="0"].flipped').count() == 1)
+    check("bold font (Baloo 2 800) loads", page.evaluate("document.fonts.ready.then(() => document.fonts.check('800 16px \"Baloo 2\"'))"))
     page.click('[data-guide="gpay"]')
     check("statement guide switches to Google Pay", "Get statement" in page.text_content(".steps"))
+    page.click('[data-guide="hdfc"]')
+    check("statement guide has HDFC steps", "Get Statement" in page.text_content(".steps"))
+    for t in page.locator(".steps .tick").all():
+        t.click()
+    page.wait_for_timeout(600)
+    w = page.evaluate("(() => { const b = document.querySelector('.progress'); return document.querySelector('.progress i').offsetWidth / b.clientWidth })()")
+    check("ticking all 3 steps fills the progress bar", w > 0.97, str(w))
     ctx.set_offline(True)
     page.wait_for_timeout(300)
     check("airplane badge turns on when offline", "offline" in page.get_attribute(".airplane", "class"))
@@ -84,7 +92,7 @@ with sync_playwright() as p:
     page.click("#sample")
     page.wait_for_selector(".card.active")
     verdict = page.text_content(".guess-line") or ""
-    check("predict: verdict shows on the personality card", "predicted" in verdict, verdict)
+    check("predict: sample data doesn't score the prediction", "doesn't count" in verdict, verdict)
     page.click(".close")
     page.wait_for_selector("#sample")
     page.click('[data-persona="midnight"]')  # unpick, so later runs have no verdict
@@ -135,6 +143,53 @@ with sync_playwright() as p:
     page.wait_for_timeout(300)
     active = page.get_attribute(".card.active", "data-i")
     check("tap left goes back", active == str(n - 2), f"active={active}")
+
+    # 6) Small and sideways phones
+    for (w, h, name) in [(320, 568, "iPhone SE"), (844, 390, "landscape")]:
+        small = browser.new_context(viewport={"width": w, "height": h}, is_mobile=True, has_touch=True)
+        sp = small.new_page()
+        sp.goto(BASE)
+        sp.wait_for_timeout(1500)
+        box = sp.locator('.actions label[for="file"]').bounding_box()
+        check(f"{name}: main button above the fold", box["y"] + box["height"] <= h, str(box))
+        if name == "iPhone SE":
+            sb = sp.locator("#sample").bounding_box()
+            check(f"{name}: sample button above the fold", sb["y"] + sb["height"] <= h, str(sb))
+            sw = sp.evaluate("document.documentElement.scrollWidth")
+            check(f"{name}: no sideways scrolling", sw <= w, f"scrollWidth={sw}")
+            sp.click('[data-persona="midnight"]')
+            sp.click("#sample")
+            sp.wait_for_selector(".card.active")
+            for _ in range(12):
+                sp.keyboard.press("ArrowRight")
+            sp.wait_for_function("document.querySelector('.share-preview')?.src?.startsWith('blob:')", timeout=10000)
+            sp.wait_for_timeout(1500)
+            fh = sp.locator(".share-frame").bounding_box()["height"]
+            check(f"{name}: share preview keeps its size", fh > 120, f"height={fh}")
+            sp.click('[data-act="restart"]')
+            sp.wait_for_selector("#sample", timeout=5000)
+            check(f"{name}: 'Start over' on the last card can be reached and works", True)
+        small.close()
+
+    # 7) A vertical touch-scroll that starts on the deck must not throw a card.
+    tc = browser.new_context(viewport={"width": 390, "height": 844}, is_mobile=True, has_touch=True)
+    tp = tc.new_page()
+    tp.goto(BASE)
+    tp.wait_for_timeout(1500)
+    tp.eval_on_selector(".deck", "e => e.scrollIntoView({block: 'center'})")
+    tp.wait_for_timeout(300)
+    db = tp.locator(".deck").bounding_box()
+    x, y = db["x"] + db["width"] / 2, db["y"] + db["height"] / 2
+    before_k = tp.eval_on_selector('.deck .mini[data-pos="0"]', "e => e.dataset.k")
+    cdp = tc.new_cdp_session(tp)
+    cdp.send("Input.dispatchTouchEvent", {"type": "touchStart", "touchPoints": [{"x": x, "y": y}]})
+    for i in range(1, 12):
+        cdp.send("Input.dispatchTouchEvent", {"type": "touchMove", "touchPoints": [{"x": x, "y": y - i * 25}]})
+    cdp.send("Input.dispatchTouchEvent", {"type": "touchEnd", "touchPoints": []})
+    tp.wait_for_timeout(700)
+    after_k = tp.eval_on_selector('.deck .mini[data-pos="0"]', "e => e.dataset.k")
+    check("scrolling over the deck doesn't throw a card", before_k == after_k, f"{before_k} -> {after_k}")
+    tc.close()
 
     # Allowed: the page-view pixel (fixed URL, no data). The leak test above is checked separately.
     outside = [u for u in requests_after_load if not u.startswith((BASE, "blob:", "data:", "https://kunalranjan.goatcounter.com/count?p=/insights-wrapped", "https://example.com/leak.gif"))]

@@ -1,7 +1,8 @@
 import { num, rupees, rupeesFull, day, month, dayYear, escapeHtml as e, plural } from '../../core/format.js';
+import { PERSONAS, DEFAULT_PERSONA } from './stats.js';
 
 // Each card: { id, bg, fg, accent, html, count? } - count is an animated number { selector, to, format }
-export function buildCards(s, { guess } = {}) {
+export function buildCards(s, { guess, isSample } = {}) {
   const cards = [];
   const years =
     s.from.getFullYear() === s.to.getFullYear()
@@ -150,7 +151,7 @@ export function buildCards(s, { guess } = {}) {
     html: `
       <p class="kicker">Your UPI personality</p>
       <p class="big name sweep persona-name">${e(s.persona.name)}</p>
-      <p class="lead">${e(s.persona.line)}</p>${guessLine(guess, s.persona)}
+      <p class="lead">${e(s.persona.line)}</p>${guessLine(guess, s.persona, isSample)}
       <div class="share-frame glow"><img class="share-preview" alt="Your shareable card" /><span class="shine"></span></div>
       <div class="share-actions">
         <button class="btn btn-primary glow" data-act="share">Share my card</button>
@@ -163,8 +164,14 @@ export function buildCards(s, { guess } = {}) {
 }
 
 // "Predict yourself" verdict, if they picked one on the home screen.
-function guessLine(guess, persona) {
-  if (!guess) return '';
-  if (guess === persona.id) return '<p class="guess-line">You called it. Annoyingly self-aware.</p>';
-  return '<p class="guess-line">That\'s not what you predicted. Your UPI history saw right through you.</p>';
+export function guessLine(guess, persona, isSample) {
+  const picked = [...PERSONAS, DEFAULT_PERSONA].find((p) => p.id === guess);
+  if (!picked) return '';
+  if (isSample) {
+    return '<p class="guess-line">This is sample data, so your prediction doesn\'t count. Roast your own statement.</p>';
+  }
+  if (picked.id === persona.id) {
+    return `<p class="guess-line">You predicted ${e(picked.name)}. Annoyingly self-aware.</p>`;
+  }
+  return `<p class="guess-line">You thought ${e(picked.name)}. Your UPI says ${e(persona.name)}. Nice try.</p>`;
 }

@@ -8,6 +8,8 @@ import { computeStats } from '../src/wraps/upi/stats.js';
 import { sampleTransactions } from '../src/wraps/upi/sample.js';
 import { merchantOf } from '../src/wraps/upi/merchant.js';
 import { wrappedYear } from '../src/core/format.js';
+import { guessLine } from '../src/wraps/upi/cards.js';
+import { shareablePlace } from '../src/wraps/upi/share.js';
 
 // Local calendar date as 'YYYY-MM-DD', so tests don't depend on the machine's timezone.
 const ymd = (d) =>
@@ -181,4 +183,35 @@ test('Wrapped year: last year until the end of March, then this year', () => {
   assert.equal(wrappedYear(new Date(2027, 0, 1)), 2026);
   assert.equal(wrappedYear(new Date(2027, 2, 31)), 2026);
   assert.equal(wrappedYear(new Date(2027, 3, 1)), 2027);
+});
+
+test('Prediction verdict names both personalities, and never scores sample data', () => {
+  const midnight = { id: 'midnight', name: 'The Midnight Spender' };
+  assert.equal(guessLine(null, midnight, false), '');
+  assert.match(guessLine('midnight', midnight, false), /You predicted The Midnight Spender/);
+  assert.match(
+    guessLine('steady', midnight, false),
+    /You thought The Steady Scanner\. Your UPI says The Midnight Spender/
+  );
+  assert.match(guessLine('midnight', midnight, true), /sample data/);
+  assert.doesNotMatch(guessLine('midnight', midnight, true), /predicted The/);
+});
+
+test('Share image never shows a person as "My #1": only shops and brands', () => {
+  const pay = (narration, n) =>
+    Array.from({ length: n }, (_, i) => ({
+      date: new Date(2026, 0, 1 + i),
+      time: null,
+      amount: 50,
+      type: 'debit',
+      narration,
+    }));
+  const s = computeStats([
+    ...pay('UPI-PRIYA SHARMA-priya.s@okaxis-UTIB0001-123456789012-NA', 30),
+    ...pay('UPI/DR/1/SWIGGY/YESB/swiggy@ybl', 10),
+  ]);
+  assert.equal(s.topByCount[0].name, 'Priya Sharma');
+  assert.equal(shareablePlace(s).name, 'Swiggy');
+  const onlyPeople = computeStats(pay('UPI-PRIYA SHARMA-priya.s@okaxis-UTIB0001-123456789012-NA', 5));
+  assert.equal(shareablePlace(onlyPeople), null);
 });

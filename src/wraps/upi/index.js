@@ -29,45 +29,55 @@ const LOADING_STEPS = ['Finding every payment…', 'Recognising merchants…', '
 let guess = null;
 const ALL_PERSONAS = [...PERSONAS, DEFAULT_PERSONA];
 
-// How to get a statement, per app. Menu names change between app versions,
-// so the steps stay short and name what's on screen.
+// How to get a statement, per app or bank: two steps there, then step 3 here.
+// Checked against each app's or bank's help pages (Dec 2026). Menu names change
+// between app versions, so the steps name what's on screen and stay short.
 const GUIDES = {
-  phonepe: {
-    label: 'PhonePe',
-    steps: [
-      'Open PhonePe and tap <strong>History</strong>.',
-      'Tap <strong>Download Statement</strong> at the top.',
-      'Pick the last 12 months (or the financial year) and tap <strong>Proceed</strong>.',
-      'Save the PDF, come back here and choose it.',
-    ],
-  },
-  gpay: {
-    label: 'Google Pay',
-    steps: [
-      'Open Google Pay, scroll down and tap <strong>See transaction history</strong>.',
-      'Tap the <strong>three dots</strong> at the top right, then <strong>Get statement</strong>.',
-      'Pick the period and continue. Save the PDF.',
-      'Come back here and choose it.',
-    ],
-  },
-  paytm: {
-    label: 'Paytm',
-    steps: [
-      'Open Paytm and tap <strong>Balance &amp; History</strong>.',
-      'Tap the <strong>download</strong> icon (or the three dots) and choose <strong>Download UPI Statement</strong>.',
-      'Pick the last 12 months. PDF or Excel both work.',
-      'Come back here and choose it.',
-    ],
-  },
-  bank: {
-    label: 'Any bank',
-    steps: [
-      "Open your bank's app or netbanking.",
-      'Find <strong>Account statement</strong> (often under Accounts or Services).',
-      'Choose the last 12 months and download it as PDF, Excel or CSV.',
-      'Come back here and choose it.',
-    ],
-  },
+  phonepe: [
+    'PhonePe',
+    'Open PhonePe, tap <strong>History</strong>, then <strong>Download Statement</strong>.',
+    'Pick the last 12 months and tap <strong>Proceed</strong>. Save the PDF.',
+  ],
+  gpay: [
+    'Google Pay',
+    'Scroll down and tap <strong>See transaction history</strong>, then the <strong>three dots</strong> and <strong>Get statement</strong>.',
+    'Pick the period and continue. Save the PDF.',
+  ],
+  paytm: [
+    'Paytm',
+    'Tap <strong>Balance &amp; History</strong>, then the <strong>download</strong> icon or the three dots.',
+    'Choose <strong>Download UPI Statement</strong>, pick the last 12 months. PDF or Excel both work.',
+  ],
+  hdfc: [
+    'HDFC',
+    'In the HDFC Bank app, tap <strong>Statement</strong> on the home screen, then <strong>Get Statement</strong>.',
+    'Pick the last 12 months and tap <strong>Download</strong>.',
+  ],
+  sbi: [
+    'SBI',
+    'In YONO SBI, tap <strong>Accounts</strong> and pick your savings account.',
+    'Open the statement option, choose the last 12 months and download the PDF.',
+  ],
+  icici: [
+    'ICICI',
+    'In iMobile Pay, open your account and tap <strong>Statement</strong>.',
+    'Choose the last 12 months and tap the download icon.',
+  ],
+  axis: [
+    'Axis',
+    'In the Axis Mobile app, tap <strong>Account</strong> and pick your account.',
+    'Tap <strong>View Statement</strong>, choose the last 12 months and download it.',
+  ],
+  kotak: [
+    'Kotak',
+    'In the Kotak app, go to <strong>Statement</strong> (under Bank).',
+    'Pick the last 12 months and download it.',
+  ],
+  bank: [
+    'Other bank',
+    "Open your bank's app or netbanking and find <strong>Account statement</strong>.",
+    'Choose the last 12 months and download it as PDF, Excel or CSV.',
+  ],
 };
 
 export function mount(error) {
@@ -90,12 +100,12 @@ export function mount(error) {
         <p class="formats">PDF, Excel or CSV from PhonePe, Google Pay, Paytm or your bank.</p>
       </div>
 
-      <div class="airplane" role="status">${PLANE}<span class="airplane-text"></span></div>
+      <div class="airplane${navigator.onLine ? '' : ' offline'}" role="status">${PLANE}<span class="airplane-text">${airplaneText()}</span></div>
 
       <section class="panel predict" aria-labelledby="predict-title">
         <h2 class="section-title" id="predict-title">First, predict yourself</h2>
         <p class="section-sub">Which one are you? We'll check at the end.</p>
-        <div class="chips">${ALL_PERSONAS.map(
+        <div class="chips" role="group" aria-label="Personalities">${ALL_PERSONAS.map(
           (p) =>
             `<button class="chip" data-persona="${p.id}" aria-pressed="${guess === p.id}">${e(p.name.replace(/^The /, ''))}</button>`
         ).join('')}</div>
@@ -107,8 +117,9 @@ export function mount(error) {
       <section class="panel guide" aria-labelledby="guide-title">
         <h2 class="section-title" id="guide-title">Get your statement in a minute</h2>
         <div class="chips" role="group" aria-label="Where do you pay from?">${Object.entries(GUIDES)
-          .map(([id, g], i) => `<button class="chip" data-guide="${id}" aria-pressed="${i === 0}">${g.label}</button>`)
+          .map(([id, g], i) => `<button class="chip" data-guide="${id}" aria-pressed="${i === 0}">${g[0]}</button>`)
           .join('')}</div>
+        <div class="progress" aria-hidden="true"><i></i></div>
         <ol class="steps"></ol>
         <p class="guide-tip">Got a locked PDF? We'll ask for the password. Your bank's email or the download screen says what it is.</p>
       </section>
@@ -160,16 +171,35 @@ export function mount(error) {
   );
   showGuess();
 
-  // Statement guide
+  // Statement guide: three steps to tick off, with a progress bar.
   const steps = app.querySelector('.steps');
-  const showGuide = (id) => {
-    steps.innerHTML = GUIDES[id].steps.map((s) => `<li>${s}</li>`).join('');
-    app.querySelectorAll('[data-guide]').forEach((x) => x.setAttribute('aria-pressed', String(x.dataset.guide === id)));
+  const bar = app.querySelector('.progress i');
+  const progress = () => {
+    const done = steps.querySelectorAll('[aria-pressed="true"]').length;
+    bar.style.width = `${(done / 3) * 100}%`;
+    app.querySelector('.guide').classList.toggle('all-done', done === 3);
   };
+  const showGuide = (id) => {
+    const [, one, two] = GUIDES[id];
+    const three =
+      'Come back here and choose the file. <label class="btn btn-primary btn-small" for="file">Choose my statement</label>';
+    steps.innerHTML = [one, two, three]
+      .map(
+        (t, i) =>
+          `<li><button class="tick" aria-pressed="false" aria-label="Mark step ${i + 1} done"></button><span>${t}</span></li>`
+      )
+      .join('');
+    app.querySelectorAll('[data-guide]').forEach((x) => x.setAttribute('aria-pressed', String(x.dataset.guide === id)));
+    progress();
+  };
+  steps.addEventListener('click', (ev) => {
+    const tick = ev.target.closest('.tick');
+    if (!tick) return;
+    tick.setAttribute('aria-pressed', String(tick.getAttribute('aria-pressed') !== 'true'));
+    progress();
+  });
   app.querySelectorAll('[data-guide]').forEach((b) => b.addEventListener('click', () => showGuide(b.dataset.guide)));
   showGuide('phonepe');
-
-  updateAirplane();
 
   // Entrance: headline words pop in, the rest after.
   revealText(app.querySelector('.hero-title .t'), 0.05);
@@ -227,18 +257,29 @@ function playableDeck(deck) {
     }
   };
   deck.addEventListener('pointerup', end);
-  deck.addEventListener('pointercancel', end);
+  // The browser cancels the pointer when the touch turns into a page scroll:
+  // put the card back without throwing or flipping it.
+  deck.addEventListener('pointercancel', () => {
+    if (!start) return;
+    start.card.classList.remove('dragging');
+    start.card.style.transform = '';
+    start = null;
+  });
 }
 
 // The privacy badge: an invitation while online, proof once the phone is offline.
+// Drawn with the page, so screen readers only announce it when it changes.
+function airplaneText() {
+  return navigator.onLine
+    ? "<strong>Don't trust us?</strong> Turn on airplane mode now. It still works, because nothing is ever uploaded."
+    : "<strong>You're offline.</strong> Your statement literally can't leave this phone. Go ahead.";
+}
+
 function updateAirplane() {
   const box = app.querySelector('.airplane');
   if (!box) return;
-  const offline = !navigator.onLine;
-  box.classList.toggle('offline', offline);
-  box.querySelector('.airplane-text').innerHTML = offline
-    ? "<strong>You're offline.</strong> Your statement literally can't leave this phone. Go ahead."
-    : "<strong>Don't trust us?</strong> Turn on airplane mode now. It still works, because nothing is ever uploaded.";
+  box.classList.toggle('offline', !navigator.onLine);
+  box.querySelector('.airplane-text').innerHTML = airplaneText();
 }
 window.addEventListener('online', updateAirplane);
 window.addEventListener('offline', updateAirplane);
@@ -386,7 +427,7 @@ function start(txns, isSample, problems = []) {
     mount('No payments found in that file.');
     return;
   }
-  const cards = buildCards(stats, { guess });
+  const cards = buildCards(stats, { guess, isSample });
   if (isSample) cards[0].html = cards[0].html.replace('<p class="kicker">', '<p class="kicker">Sample data · ');
   if (problems.length) showToast(`Skipped ${problems.length} file${problems.length > 1 ? 's' : ''} we couldn't read`);
 

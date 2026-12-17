@@ -4,6 +4,12 @@ import { roundRect, wrap, fitText } from '../../core/canvas.js';
 
 // The share card deliberately shows no rupee amounts: people share habits happily,
 // but not how much they spent.
+// The top place that is a shop or brand, never a person: payees we can't
+// categorise (often friends, flatmates, family) stay off the share image.
+export function shareablePlace(s) {
+  return s.topByCount.find((m) => m.category !== 'other') || null;
+}
+
 export async function drawShareCard(s) {
   await Promise.all([
     document.fonts.load('400 120px "Anton"'),
@@ -15,8 +21,8 @@ export async function drawShareCard(s) {
   const H = 1920;
   const INK = '#1a1033';
   const PAPER = '#fff6e0';
-  const DISPLAY = '"Anton", Impact, sans-serif';
-  const BODY = '"Baloo 2", sans-serif';
+  const DISPLAY = '"Rupee", "Anton", Impact, sans-serif';
+  const BODY = '"Rupee", "Baloo 2", sans-serif';
   const c = document.createElement('canvas');
   c.width = W;
   c.height = H;
@@ -99,11 +105,15 @@ export async function drawShareCard(s) {
   // Stat tiles: paper stickers with ink outlines and hard shadows
   const tiles = [];
   tiles.push(['Payments', num(s.payments)]);
-  if (s.topByCount[0]) tiles.push(['My #1', s.topByCount[0].name]);
+  const place = shareablePlace(s);
+  if (place) tiles.push(['My #1', place.name]);
   if (s.chai.count >= 5) tiles.push(['Chai Index', num(s.chai.count)]);
   if (s.food.count >= 3) tiles.push(['Food orders', num(s.food.count)]);
   else if (s.hasTimes && s.late.count >= 3) tiles.push(['After 11 pm', num(s.late.count)]);
   else tiles.push(['Places paid', num(s.uniqueMerchants)]);
+  if (tiles.length < 4 && !tiles.some(([label]) => label === 'Places paid')) {
+    tiles.push(['Places paid', num(s.uniqueMerchants)]);
+  }
 
   const top = Math.max(y + 90, 1000);
   const gap = 34;

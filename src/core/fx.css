@@ -236,7 +236,8 @@
 .share-frame {
   position: relative;
   align-self: center;
-  width: min(46%, 190px);
+  flex: none;
+  width: min(46%, 190px, 22vh);
   border: var(--line);
   border-radius: 18px;
   box-shadow: var(--shadow);

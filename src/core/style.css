@@ -11,8 +11,8 @@
   --tomato: #ff5a36;
   --violet: #7b5cff;
   --chai: #7a3e1d;
-  --display: 'Anton', Impact, 'Arial Narrow', sans-serif;
-  --body: 'Baloo 2', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --display: 'Rupee', 'Anton', Impact, 'Arial Narrow', sans-serif;
+  --body: 'Rupee', 'Baloo 2', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
   --line: 3px solid var(--ink);
   --shadow: 5px 5px 0 var(--ink);
   --safe-top: env(safe-area-inset-top, 0px);
@@ -153,10 +153,10 @@ button {
 }
 
 .home-bg i:nth-child(1) {
-  width: 260px;
-  height: 260px;
-  right: -110px;
-  top: 90px;
+  width: 240px;
+  height: 240px;
+  right: -140px;
+  top: -70px;
   border-radius: 50%;
   background: var(--rani);
 }
@@ -211,6 +211,7 @@ button {
 .home {
   width: 100%;
   max-width: 480px;
+  overflow-x: clip; /* the fanned deck is wider than a 320px phone */
   padding: var(--safe-top) 22px calc(40px + var(--safe-bottom));
   display: flex;
   flex-direction: column;
@@ -363,7 +364,10 @@ button {
 .predict-note {
   font-size: 15px;
   font-weight: 600;
-  min-height: 1.4em;
+}
+
+.predict-note:empty {
+  display: none;
 }
 
 /* Statement guide */
@@ -372,16 +376,76 @@ button {
 }
 
 .steps {
-  padding-left: 22px;
+  list-style: none;
+  padding: 0;
   display: grid;
-  gap: 8px;
+  gap: 10px;
   font-size: 16px;
-  line-height: 1.4;
+  line-height: 1.35;
 }
 
-.steps li::marker {
-  font-weight: 800;
-  color: var(--rani);
+.steps li {
+  display: grid;
+  grid-template-columns: 36px 1fr;
+  gap: 10px;
+  align-items: start;
+}
+
+.steps .btn {
+  display: inline-flex;
+  margin-top: 8px;
+}
+
+/* A tickable box per step. */
+.tick {
+  width: 32px;
+  height: 32px;
+  border: var(--line);
+  border-radius: 9px;
+  background: #fff;
+  box-shadow: 2px 2px 0 var(--ink);
+  display: grid;
+  place-items: center;
+}
+
+.tick[aria-pressed='true'] {
+  background: var(--auto);
+}
+
+.tick[aria-pressed='true']::after {
+  content: '';
+  width: 12px;
+  height: 7px;
+  border: solid var(--paper);
+  border-width: 0 0 4px 4px;
+  transform: translateY(-2px) rotate(-45deg);
+}
+
+.steps li:has(.tick[aria-pressed='true']) span {
+  text-decoration: line-through;
+  text-decoration-thickness: 2px;
+  opacity: 0.6;
+}
+
+.progress {
+  height: 14px;
+  border: var(--line);
+  border-radius: 999px;
+  background: #fff;
+  overflow: hidden;
+}
+
+.progress i {
+  display: block;
+  height: 100%;
+  width: 0;
+  background: repeating-linear-gradient(-45deg, var(--rani) 0 10px, #ff6f9e 10px 20px);
+  border-right: 3px solid var(--ink);
+  transition: width 0.4s cubic-bezier(0.3, 1.4, 0.5, 1);
+}
+
+.guide.all-done .progress i {
+  border-right: 0;
 }
 
 .guide-tip {
@@ -931,6 +995,65 @@ button {
   from {
     transform: translate(-50%, 40px);
     opacity: 0;
+  }
+}
+
+/* Short phones (iPhone SE) keep both buttons above the fold and fit every card. */
+@media (max-height: 700px) {
+  .home {
+    gap: 12px;
+  }
+  .top {
+    margin-top: 2px;
+  }
+  .hero-title {
+    font-size: clamp(44px, 14vw, 64px);
+  }
+  .hero-sub {
+    font-size: 16px;
+  }
+  .btn {
+    min-height: 52px;
+    font-size: 17px;
+  }
+  .card {
+    padding-top: calc(72px + var(--safe-top));
+    gap: 10px;
+  }
+  .card .big {
+    font-size: clamp(58px, 19vw, 96px);
+  }
+  .card .big.name {
+    font-size: clamp(40px, 12.5vw, 64px);
+  }
+  .card .lead {
+    font-size: 19px;
+  }
+  .card .note {
+    font-size: 15px;
+  }
+  /* The last card has the most on it: let it scroll rather than cut buttons off. */
+  .card {
+    overflow-y: auto;
+  }
+  .share-frame {
+    width: min(40%, 150px, 15vh);
+  }
+  .share-actions .btn-small {
+    min-height: 42px;
+  }
+}
+
+/* Phones held sideways: drop the extras so the buttons show. */
+@media (max-height: 500px) {
+  .top,
+  .hero-sub,
+  .bunting {
+    display: none;
+  }
+  .hero-title {
+    font-size: 40px;
+    margin-top: 12px;
   }
 }
 
