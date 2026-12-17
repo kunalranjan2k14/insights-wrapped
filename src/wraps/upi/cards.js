@@ -11,6 +11,7 @@ export function buildCards(s, { guess, isSample } = {}) {
 
   cards.push({
     id: 'intro',
+    share: { kicker: `My ${years} in UPI`, big: num(s.payments), line: `payments in ${plural(s.days, 'day')}` },
     aurora: ['#ff3d7f', '#00b386', '#fff6e0'],
     bg: '#ffd23f',
     fg: '#1a1033',
@@ -26,6 +27,7 @@ export function buildCards(s, { guess, isSample } = {}) {
 
   cards.push({
     id: 'spent',
+    fx: 'rain',
     aurora: ['#ffd23f', '#1a1033', '#4dc3ff'],
     bg: '#00b386',
     fg: '#fff6e0',
@@ -42,6 +44,11 @@ export function buildCards(s, { guess, isSample } = {}) {
     const [first, ...rest] = s.topByCount;
     cards.push({
       id: 'top',
+      // Only a shop or brand goes on an image; a friend's name never does.
+      share:
+        first.category !== 'other'
+          ? { kicker: 'My #1', big: first.name, line: plural(first.count, 'payment') }
+          : undefined,
       aurora: ['#ffd23f', '#7b5cff', '#fff6e0'],
       bg: '#ff3d7f',
       fg: '#fff6e0',
@@ -67,6 +74,7 @@ export function buildCards(s, { guess, isSample } = {}) {
       `<svg viewBox="0 0 24 24" style="animation-delay:${0.4 + i * 0.025}s" aria-hidden="true"><path d="M4 8h12v6a5 5 0 0 1-5 5H9a5 5 0 0 1-5-5V8Z" fill="#f6e7cf"/><path d="M16 10h1.5a2.5 2.5 0 0 1 0 5H16" stroke="#f6e7cf" stroke-width="2" fill="none"/><path d="M8 3c0 1.5 1.5 1.5 1.5 3M12 3c0 1.5 1.5 1.5 1.5 3" stroke="#ffb36b" stroke-width="1.6" fill="none" stroke-linecap="round"/></svg>`;
     cards.push({
       id: 'chai',
+      share: { kicker: 'The Chai Index', big: num(s.chai.count), line: 'chai-sized payments' },
       aurora: ['#ffd23f', '#ff5a36', '#fff6e0'],
       bg: '#7a3e1d',
       fg: '#fff6e0',
@@ -87,6 +95,7 @@ export function buildCards(s, { guess, isSample } = {}) {
   if (s.food.count >= 3) {
     cards.push({
       id: 'food',
+      share: { kicker: 'Delivery report', big: num(s.food.count), line: 'food orders' },
       aurora: ['#ffd23f', '#1a1033', '#fff6e0'],
       bg: '#ff5a36',
       fg: '#1a1033',
@@ -113,6 +122,7 @@ export function buildCards(s, { guess, isSample } = {}) {
     }).join('');
     cards.push({
       id: 'late',
+      share: { kicker: 'After 11 pm', big: num(s.late.count), line: 'late-night payments' },
       aurora: ['#7b5cff', '#4dc3ff', '#ffd23f'],
       bg: '#1a1033',
       fg: '#fff6e0',
@@ -150,7 +160,7 @@ export function buildCards(s, { guess, isSample } = {}) {
     accent: '#ff3d7f',
     html: `
       <p class="kicker">Your UPI personality</p>
-      <p class="big name sweep persona-name">${e(s.persona.name)}</p>
+      <p class="big name sweep persona-name" data-final="${e(s.persona.name)}" data-slot="${e(slotNames(s.persona))}">${e(s.persona.name)}</p>
       <p class="lead">${e(s.persona.line)}</p>${guessLine(guess, s.persona, isSample)}
       <div class="share-frame glow"><img class="share-preview" alt="Your shareable card" /><span class="shine"></span></div>
       <div class="share-actions">
@@ -174,4 +184,24 @@ export function guessLine(guess, persona, isSample) {
     return `<p class="guess-line">You predicted ${e(picked.name)}. Annoyingly self-aware.</p>`;
   }
   return `<p class="guess-line">You thought ${e(picked.name)}. Your UPI says ${e(persona.name)}. Nice try.</p>`;
+}
+
+// Names the slot machine spins through before landing on theirs.
+function slotNames(persona) {
+  return [...PERSONAS, DEFAULT_PERSONA]
+    .map((p) => p.name)
+    .filter((n) => n !== persona.name)
+    .join('|');
+}
+
+// Lines on the loading screen once the statement is read: built from their data,
+// so the wait already feels personal. No money amounts.
+export function teaserLines(s) {
+  const lines = [`Found ${num(s.payments)} payments…`];
+  if (s.chai.count >= 5) lines.push(`Counting the chai… ${num(s.chai.count)} so far.`);
+  if (s.hasTimes && s.late.count >= 1) lines.push('Found a payment after 11 pm. Interesting…');
+  if (s.food.count >= 3) lines.push(`${num(s.food.count)} food orders. Noted.`);
+  else if (s.topByCount[0]) lines.push(`Someone really likes ${s.topByCount[0].name}.`);
+  lines.push('Okay. Brace yourself.');
+  return lines;
 }

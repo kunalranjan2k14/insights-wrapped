@@ -19,8 +19,19 @@ export function every(ms, fn) {
   timers.add(id);
   return id;
 }
+export function later(ms, fn) {
+  const id = setTimeout(() => {
+    timers.delete(id);
+    fn();
+  }, ms);
+  timers.add(id);
+  return id;
+}
 export function clearScreenTimers() {
-  for (const id of timers) clearInterval(id);
+  for (const id of timers) {
+    clearInterval(id);
+    clearTimeout(id);
+  }
   timers.clear();
 }
 
@@ -60,8 +71,8 @@ export function showToast(text) {
   setTimeout(() => t.remove(), 3200);
 }
 
-// Full-screen loading orb with status lines that change every 1.4 s.
-export function showLoading(steps) {
+// Full-screen loading orb with status lines that change every `ms` (1.4 s by default).
+export function showLoading(steps, ms = 1400) {
   clearScreenTimers();
   app.innerHTML = `${HOME_BG}
     <div class="loading" role="status"><div><div class="orb" aria-hidden="true"><i></i><i></i><i></i></div><p class="status"></p></div></div>`;
@@ -74,5 +85,5 @@ export function showLoading(steps) {
     k++;
   };
   show();
-  every(1400, show);
+  every(ms, show);
 }

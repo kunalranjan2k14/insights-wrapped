@@ -2,32 +2,22 @@ import { num } from '../../core/format.js';
 import { SITE_URL } from '../../core/site.js';
 import { roundRect, wrap, fitText } from '../../core/canvas.js';
 
-// The share card deliberately shows no rupee amounts: people share habits happily,
-// but not how much they spent.
-// The top place that is a shop or brand, never a person: payees we can't
-// categorise (often friends, flatmates, family) stay off the share image.
-export function shareablePlace(s) {
-  return s.topByCount.find((m) => m.category !== 'other') || null;
-}
+const W = 1080;
+const H = 1920;
+const INK = '#1a1033';
+const PAPER = '#fff6e0';
+const DISPLAY = '"Rupee", "Anton", Impact, sans-serif';
+const BODY = '"Rupee", "Baloo 2", sans-serif';
 
-export async function drawShareCard(s) {
-  await Promise.all([
+function loadFonts() {
+  return Promise.all([
     document.fonts.load('400 120px "Anton"'),
     document.fonts.load('800 40px "Baloo 2"'),
     document.fonts.load('600 40px "Baloo 2"'),
   ]).catch(() => {});
+}
 
-  const W = 1080;
-  const H = 1920;
-  const INK = '#1a1033';
-  const PAPER = '#fff6e0';
-  const DISPLAY = '"Rupee", "Anton", Impact, sans-serif';
-  const BODY = '"Rupee", "Baloo 2", sans-serif';
-  const c = document.createElement('canvas');
-  c.width = W;
-  c.height = H;
-  const g = c.getContext('2d');
-
+function paintPoster(g, W, H) {
   // Haldi-yellow poster with halftone dots
   g.fillStyle = '#ffd23f';
   g.fillRect(0, 0, W, H);
@@ -53,27 +43,80 @@ export async function drawShareCard(s) {
   g.fillRect(-120, -120, 240, 240);
   g.strokeRect(-120, -120, 240, 240);
   g.restore();
+}
+
+function drawSticker(g, text, x, y, fill, color, angle) {
+  g.save();
+  g.translate(x, y);
+  g.rotate(angle);
+  g.font = `800 40px ${BODY}`;
+  const w = g.measureText(text).width + 56;
+  roundRect(g, 6, 6, w, 76, 38, INK);
+  roundRect(g, 0, 0, w, 76, 38, fill);
+  g.lineWidth = 6;
+  g.strokeStyle = INK;
+  g.stroke();
+  g.fillStyle = color;
+  g.fillText(text, 28, 52);
+  g.restore();
+}
+
+function paintFooter(g, H, pad) {
+  g.fillStyle = INK;
+  g.font = `400 64px ${DISPLAY}`;
+  g.fillText('MAKE YOURS →', pad, H - 220);
+  g.font = `800 40px ${BODY}`;
+  g.fillText(SITE_URL, pad, H - 156);
+  g.font = `600 32px ${BODY}`;
+  g.fillText('Runs on your phone. Your statement is never uploaded.', pad, H - 100);
+}
+
+// One story card as its own share image: { kicker, big, line }. Callers only
+// pass cards without money amounts or people's names (see cards.js).
+export async function drawStatCard(spec, year) {
+  await loadFonts();
+  const c = document.createElement('canvas');
+  c.width = W;
+  c.height = H;
+  const g = c.getContext('2d');
+  paintPoster(g, W, H);
+  const pad = 88;
+  g.textBaseline = 'alphabetic';
+  drawSticker(g, `UPI WRAPPED ${year}`, pad, 110, PAPER, INK, -0.03);
+  drawSticker(g, spec.kicker.toUpperCase(), pad, 420, INK, '#ffd23f', 0.02);
+  g.fillStyle = '#ff3d7f';
+  fitText(g, spec.big.toUpperCase(), pad + 14, 864, W - pad * 2, 360, '400', DISPLAY);
+  g.fillStyle = INK;
+  fitText(g, spec.big.toUpperCase(), pad, 850, W - pad * 2, 360, '400', DISPLAY);
+  g.font = `800 64px ${BODY}`;
+  wrap(g, spec.line, pad, 1000, W - pad * 2, 80);
+  paintFooter(g, H, pad);
+  return new Promise((resolve) => c.toBlob((b) => resolve(b), 'image/png'));
+}
+
+// The share card deliberately shows no rupee amounts: people share habits happily,
+// but not how much they spent.
+// The top place that is a shop or brand, never a person: payees we can't
+// categorise (often friends, flatmates, family) stay off the share image.
+export function shareablePlace(s) {
+  return s.topByCount.find((m) => m.category !== 'other') || null;
+}
+
+export async function drawShareCard(s) {
+  await loadFonts();
+
+  const c = document.createElement('canvas');
+  c.width = W;
+  c.height = H;
+  const g = c.getContext('2d');
+
+  paintPoster(g, W, H);
 
   const pad = 88;
   const year = s.to.getFullYear();
   g.textBaseline = 'alphabetic';
 
-  // Sticker: brand line
-  const sticker = (text, x, y, fill, color, angle) => {
-    g.save();
-    g.translate(x, y);
-    g.rotate(angle);
-    g.font = `800 40px ${BODY}`;
-    const w = g.measureText(text).width + 56;
-    roundRect(g, 6, 6, w, 76, 38, INK);
-    roundRect(g, 0, 0, w, 76, 38, fill);
-    g.lineWidth = 6;
-    g.strokeStyle = INK;
-    g.stroke();
-    g.fillStyle = color;
-    g.fillText(text, 28, 52);
-    g.restore();
-  };
+  const sticker = (text, x, y, fill, color, angle) => drawSticker(g, text, x, y, fill, color, angle);
   sticker(`UPI WRAPPED ${year}`, pad, 110, PAPER, INK, -0.03);
   sticker('MY UPI PERSONALITY', pad, 300, INK, '#ffd23f', 0.02);
 
@@ -134,14 +177,7 @@ export async function drawShareCard(s) {
     fitText(g, value.toUpperCase(), x + 34, ty + 200, tw - 68, 112, '400', DISPLAY);
   });
 
-  // Footer
-  g.fillStyle = INK;
-  g.font = `400 64px ${DISPLAY}`;
-  g.fillText('MAKE YOURS →', pad, H - 220);
-  g.font = `800 40px ${BODY}`;
-  g.fillText(SITE_URL, pad, H - 156);
-  g.font = `600 32px ${BODY}`;
-  g.fillText('Runs on your phone. Your statement is never uploaded.', pad, H - 100);
+  paintFooter(g, H, 88);
 
   return new Promise((resolve) => c.toBlob((b) => resolve(b), 'image/png'));
 }

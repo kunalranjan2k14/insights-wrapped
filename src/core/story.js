@@ -2,10 +2,11 @@
 // progress bars, choreographed reveals, count-ups and the share/save buttons.
 //
 // playStory({
-//   cards,            // [{ bg, fg, accent, aurora: [c1,c2,c3], html }]
+//   cards,            // [{ id, bg, fg, accent, aurora: [c1,c2,c3], html, share?, fx? }]
 //   label,            // accessible name, e.g. "Your UPI Wrapped story"
 //   formatters,       // { name: (n) => string } for data-format="name" count-ups
 //   makeShareImage,   // async () => Blob (PNG)
+//   makeCardImage,    // async (card.share) => Blob (PNG), for cards that have `share`
 //   shareFileName,    // "upi-wrapped-2026.png"
 //   shareText,        // text that goes with the image when shared
 //   onExit,           // called on close / "Start over"
@@ -13,9 +14,14 @@
 //
 // Card HTML can use: .kicker .big .lead .note, [data-count] (+ data-format),
 // .share-frame > img.share-preview, and buttons with data-act="share|save|restart".
+// A card with `share` gets its own "Share this" button; fx: 'rain' drops money;
+// an element with data-slot="a|b|c" and data-final spins like a slot machine.
 
 import { num } from './format.js';
 import { app, CLOSE, AURORA, reduced, replay, revealText, showToast, clearScreenTimers } from './ui.js';
+import { moneyRain, confetti, clearFx, sfx, buzz, spin, setSound, isSoundOn } from './fx.js';
+
+const SPEAKER = `<svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9h4l5-4v14l-5-4H4z" fill="currentColor"/><path class="waves" d="M16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round"/><path class="mute" d="M16 9l6 6M22 9l-6 6" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>`;
 
 let story = null;
 
@@ -26,17 +32,18 @@ export function playStory(opts) {
     <div class="story" role="region" aria-label="${opts.label}">
       <div class="stage">
         <div class="bars">${cards.map(() => '<span><i></i></span>').join('')}</div>
+        <button class="sound" aria-label="Sound" aria-pressed="${isSoundOn()}">${SPEAKER}</button>
         <button class="close" aria-label="Close and start over">${CLOSE}</button>
         ${cards
           .map(
             (c, i) =>
-              `<section class="card" data-i="${i}" aria-hidden="true" style="--bg:${c.bg};--fg:${c.fg};--accent:${c.accent};--a1:${c.aurora[0]};--a2:${c.aurora[1]};--a3:${c.aurora[2]}">${AURORA}${c.html}<div class="grain"></div></section>`
+              `<section class="card" data-i="${i}" data-id="${c.id || ''}" aria-hidden="true" style="--bg:${c.bg};--fg:${c.fg};--accent:${c.accent};--a1:${c.aurora[0]};--a2:${c.aurora[1]};--a3:${c.aurora[2]}">${AURORA}${c.html}${c.share ? '<button class="card-share" data-act="share-card">Share this</button>' : ''}<div class="grain"></div></section>`
           )
           .join('')}
       </div>
     </div>`;
 
-  story = { opts, index: -1, count: cards.length, shareBlob: null, shareUrl: null };
+  story = { opts, index: -1, count: cards.length, shareBlob: null, shareUrl: null, revealed: false };
   const stage = app.querySelector('.stage');
 
   // Tap: left third goes back, the rest goes forward. Swipe works too.
@@ -67,9 +74,16 @@ export function playStory(opts) {
     go(story.index + (ev.clientX - rect.left < rect.width / 3 ? -1 : 1));
   });
   app.querySelector('.close').addEventListener('click', exit);
+  const soundBtn = app.querySelector('.sound');
+  soundBtn.addEventListener('click', () => {
+    setSound(!isSoundOn());
+    soundBtn.setAttribute('aria-pressed', String(isSoundOn()));
+    sfx('card');
+  });
   stage.addEventListener('click', (ev) => {
     const act = ev.target.closest('[data-act]')?.dataset.act;
     if (act === 'share') share();
+    if (act === 'share-card') shareCard(story.index);
     if (act === 'save') save();
     if (act === 'restart') exit();
   });
@@ -103,12 +117,37 @@ function go(i) {
     b.className = k < i ? 'done' : k === i ? 'now' : '';
   });
   countUp(cards[i]);
+  celebrate(cards[i], i);
+}
+
+// Sound, buzz and falling things for the card that just arrived.
+function celebrate(card, i) {
+  const stage = app.querySelector('.stage');
+  clearFx(stage);
+  sfx('card');
+  buzz(8);
+  const c = story.opts.cards[i];
+  if (c.fx === 'rain') {
+    moneyRain(stage);
+    sfx('coins');
+  }
+  const slot = card.querySelector('[data-slot]');
+  if (slot && !story.revealed) {
+    story.revealed = true;
+    spin(slot, slot.dataset.slot.split('|'), () => {
+      confetti(stage);
+      sfx('tada');
+      buzz([30, 40, 70]);
+    });
+  }
 }
 
 // Each card's parts arrive in order: label, the big number, then the words around it.
 function choreograph(card) {
   let t = 0.15;
-  for (const el of card.querySelectorAll(':scope > :not(.aurora):not(.grain):not(.deco):not(.spacer)')) {
+  for (const el of card.querySelectorAll(
+    ':scope > :not(.aurora):not(.grain):not(.deco):not(.spacer):not(.card-share)'
+  )) {
     if (el.matches('.big[data-count], .cups, .rank, .bars-list, .share-frame, .share-actions')) {
       replay(el, 'blur-in', t);
       t += 0.22;
@@ -148,13 +187,24 @@ async function prepareShareImage() {
   if (img) img.src = s.shareUrl;
 }
 
-function shareFile() {
-  return new File([story.shareBlob], story.opts.shareFileName, { type: 'image/png' });
-}
-
 async function share() {
   if (!story?.shareBlob) return;
-  const file = shareFile();
+  await shareBlob(story.shareBlob, story.opts.shareFileName);
+}
+
+// "Share this" on a single card: draw that card's image, then share or save it.
+async function shareCard(i) {
+  const s = story;
+  const spec = s?.opts.cards[i]?.share;
+  if (!spec || !s.opts.makeCardImage) return;
+  const blob = await s.opts.makeCardImage(spec);
+  if (story !== s || !blob) return;
+  const name = s.opts.shareFileName.replace('.png', `-${s.opts.cards[i].id}.png`);
+  await shareBlob(blob, name);
+}
+
+async function shareBlob(blob, fileName) {
+  const file = new File([blob], fileName, { type: 'image/png' });
   if (navigator.canShare && navigator.canShare({ files: [file] })) {
     try {
       await navigator.share({ files: [file], text: story.opts.shareText });
@@ -163,18 +213,24 @@ async function share() {
       if (err && err.name === 'AbortError') return;
     }
   }
-  save();
+  download(blob, fileName);
   showToast('Image saved. Post it and tag your friends');
 }
 
 function save() {
-  if (!story?.shareUrl) return;
+  if (!story?.shareBlob) return;
+  download(story.shareBlob, story.opts.shareFileName);
+}
+
+function download(blob, fileName) {
+  const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
-  a.href = story.shareUrl;
-  a.download = story.opts.shareFileName;
+  a.href = url;
+  a.download = fileName;
   document.body.appendChild(a);
   a.click();
   a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 2000);
 }
 
 function exit() {

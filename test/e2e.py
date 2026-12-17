@@ -191,6 +191,64 @@ with sync_playwright() as p:
     check("scrolling over the deck doesn't throw a card", before_k == after_k, f"{before_k} -> {after_k}")
     tc.close()
 
+    # 8) Stage 2: teaser lines, slot-machine reveal, confetti and money rain,
+    #    sound toggle, vibration, and a share button on every shareable card.
+    sc = browser.new_context(viewport={"width": 390, "height": 844}, is_mobile=True, has_touch=True)
+    sc.add_init_script("window.__buzz = []; navigator.vibrate = (p) => { window.__buzz.push(p); return true; };")
+    s2 = sc.new_page()
+    s2.on("pageerror", lambda e: errors.append(str(e)))
+    s2.goto(BASE)
+    s2.wait_for_timeout(800)
+    s2.click("#sample")
+    s2.wait_for_selector(".loading .status")
+    teaser = s2.text_content(".loading .status") or ""
+    check("teaser: first loading line comes from the data", "payments" in teaser and any(c.isdigit() for c in teaser), teaser)
+    s2.wait_for_selector(".card.active", timeout=15000)
+    check("sound: off by default", s2.get_attribute(".sound", "aria-pressed") == "false")
+    s2.click(".sound")
+    check("sound: can be turned on", s2.get_attribute(".sound", "aria-pressed") == "true")
+    check("share: the intro card has its own share button", s2.locator(".card.active .card-share").count() == 1)
+    s2.keyboard.press("ArrowRight")
+    s2.wait_for_timeout(400)
+    check("share: no share button on the money card", s2.locator(".card.active .card-share").count() == 0)
+    rupee_pieces = s2.evaluate("[...document.querySelectorAll('.fx-piece')].filter(e => e.textContent.includes('₹')).length")
+    check("money rain falls on the money card", rupee_pieces >= 10, f"{rupee_pieces} pieces")
+    s2.evaluate("(() => { for (let k = 0; k < 20; k++) { const c = document.querySelector('.card.active'); if (c.dataset.id === 'chai') break; document.dispatchEvent(new KeyboardEvent('keydown', {key: 'ArrowRight'})); } })()")
+    s2.wait_for_timeout(400)
+    check("share: reached the chai card", s2.get_attribute(".card.active", "data-id") == "chai")
+    with s2.expect_download() as dl:
+        s2.click(".card.active .card-share")
+    dl.value.save_as(str(SHOTS / "share-chai.png"))
+    check("share: the chai card saves its own image", (SHOTS / "share-chai.png").stat().st_size > 30000)
+    s2.evaluate("""(() => {
+        window.__slot = [];
+        const el = document.querySelector('.persona-name');
+        new MutationObserver(() => window.__slot.push(el.textContent)).observe(el, { childList: true, characterData: true, subtree: true });
+    })()""")
+    s2.evaluate("(() => { for (let k = 0; k < 20; k++) document.dispatchEvent(new KeyboardEvent('keydown', {key: 'ArrowRight'})); })()")
+    s2.wait_for_selector(".persona-name.landed", timeout=6000)
+    spun = s2.evaluate("new Set(window.__slot).size")
+    final = s2.evaluate("document.querySelector('.persona-name').textContent.trim()")
+    expect = s2.get_attribute(".persona-name", "data-final")
+    check("slot machine spins through several names", spun >= 4, f"{spun} names")
+    check("slot machine lands on the right personality", final == expect, f"{final!r} vs {expect!r}")
+    check("confetti on the reveal", s2.locator(".fx-piece").count() >= 20)
+    check("vibration on the reveal (Android)", s2.evaluate("window.__buzz.length") >= 1)
+    s2.screenshot(path=str(SHOTS / "stage2-reveal.png"))
+    sc.close()
+
+    rc = browser.new_context(viewport={"width": 390, "height": 844}, reduced_motion="reduce")
+    r2 = rc.new_page()
+    r2.goto(BASE)
+    r2.click("#sample")
+    r2.wait_for_selector(".card.active", timeout=15000)
+    r2.evaluate("(() => { for (let k = 0; k < 20; k++) document.dispatchEvent(new KeyboardEvent('keydown', {key: 'ArrowRight'})); })()")
+    r2.wait_for_timeout(300)
+    rn = r2.evaluate("document.querySelector('.persona-name').textContent.trim()")
+    check("reduced motion: name shown at once, no spin", rn == r2.get_attribute(".persona-name", "data-final"), rn)
+    check("reduced motion: no confetti or money rain", r2.locator(".fx-piece").count() == 0)
+    rc.close()
+
     # Allowed: the page-view pixel (fixed URL, no data). The leak test above is checked separately.
     outside = [u for u in requests_after_load if not u.startswith((BASE, "blob:", "data:", "https://kunalranjan.goatcounter.com/count?p=/insights-wrapped", "https://example.com/leak.gif"))]
     check("no requests left the site during use", not outside, ", ".join(outside[:5]))

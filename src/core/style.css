@@ -807,6 +807,112 @@ button {
   box-shadow: 3px 3px 0 var(--ink);
 }
 
+.sound {
+  position: absolute;
+  top: calc(28px + var(--safe-top));
+  right: 66px;
+  width: 44px;
+  height: 44px;
+  display: grid;
+  place-items: center;
+  z-index: 6;
+  background: var(--paper);
+  color: var(--ink);
+  border: var(--line);
+  border-radius: 50%;
+  box-shadow: 3px 3px 0 var(--ink);
+}
+
+.sound .waves,
+.sound[aria-pressed='true'] .mute {
+  display: none;
+}
+
+.sound[aria-pressed='true'] .waves {
+  display: inline;
+}
+
+.sound[aria-pressed='true'] {
+  background: var(--haldi);
+}
+
+/* "Share this" sticker on every card that can be shared. */
+.card-share {
+  position: absolute;
+  right: 18px;
+  bottom: calc(22px + var(--safe-bottom));
+  z-index: 4;
+  font: 800 15px/1 var(--body);
+  padding: 11px 16px 9px;
+  color: var(--ink);
+  background: var(--paper);
+  border: var(--line);
+  border-radius: 999px;
+  box-shadow: 3px 3px 0 var(--ink);
+  transform: rotate(-3deg);
+}
+
+.card-share:active {
+  transform: rotate(-3deg) translate(2px, 2px);
+  box-shadow: 1px 1px 0 var(--ink);
+}
+
+/* Money rain and confetti. */
+.fx-layer {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  overflow: hidden;
+  z-index: 7;
+}
+
+.fx-piece {
+  position: absolute;
+  top: -60px;
+  animation: fall var(--t) cubic-bezier(0.3, 0.1, 0.6, 1) var(--d) forwards;
+}
+
+.fx-piece.rupee {
+  font: 800 40px/1 var(--body);
+  text-shadow: 3px 3px 0 var(--ink);
+}
+
+.fx-piece.bit {
+  border: 2px solid var(--ink);
+  border-radius: 2px;
+}
+
+@keyframes fall {
+  to {
+    transform: translate(var(--x), 110vh) rotate(var(--r));
+  }
+}
+
+/* Slot machine: a quick vertical flick on every name, then a thud. */
+.persona-name.spinning {
+  animation: flick 0.09s ease-out infinite;
+}
+
+.persona-name.landed {
+  animation: thud 0.5s cubic-bezier(0.2, 1.6, 0.4, 1);
+}
+
+@keyframes flick {
+  from {
+    transform: translateY(-14px);
+    opacity: 0.4;
+  }
+}
+
+@keyframes thud {
+  0% {
+    transform: scale(1.35) rotate(-4deg);
+  }
+  100% {
+    transform: none;
+  }
+}
+
 .card {
   position: absolute;
   inset: 0;
@@ -884,7 +990,7 @@ button {
   z-index: 0;
 }
 
-.card > *:not(.deco):not(.aurora):not(.grain) {
+.card > *:not(.deco):not(.aurora):not(.grain):not(.card-share) {
   position: relative;
   z-index: 3;
 }

@@ -8,7 +8,7 @@ import { computeStats } from '../src/wraps/upi/stats.js';
 import { sampleTransactions } from '../src/wraps/upi/sample.js';
 import { merchantOf } from '../src/wraps/upi/merchant.js';
 import { wrappedYear } from '../src/core/format.js';
-import { guessLine } from '../src/wraps/upi/cards.js';
+import { guessLine, buildCards, teaserLines } from '../src/wraps/upi/cards.js';
 import { shareablePlace } from '../src/wraps/upi/share.js';
 
 // Local calendar date as 'YYYY-MM-DD', so tests don't depend on the machine's timezone.
@@ -214,4 +214,31 @@ test('Share image never shows a person as "My #1": only shops and brands', () =>
   assert.equal(shareablePlace(s).name, 'Swiggy');
   const onlyPeople = computeStats(pay('UPI-PRIYA SHARMA-priya.s@okaxis-UTIB0001-123456789012-NA', 5));
   assert.equal(shareablePlace(onlyPeople), null);
+});
+
+test('Loading teaser lines come from the data and never mention money', () => {
+  const s = computeStats(sampleTransactions(2025));
+  const lines = teaserLines(s);
+  assert.ok(lines.length >= 3);
+  assert.match(lines[0], /1,953 payments/);
+  for (const l of lines) assert.doesNotMatch(l, /₹|\brs\b|rupee/i);
+});
+
+test('Per-card share images: never money cards, never a person', () => {
+  const s = computeStats(sampleTransactions(2025));
+  const cards = buildCards(s);
+  const byId = Object.fromEntries(cards.map((c) => [c.id, c]));
+  assert.ok(byId.intro.share && byId.chai.share);
+  assert.equal(byId.spent.share, undefined);
+  assert.equal(byId.big.share, undefined);
+  for (const c of cards) if (c.share) assert.doesNotMatch(Object.values(c.share).join(' '), /₹/);
+  const person = Array.from({ length: 30 }, (_, i) => ({
+    date: new Date(2026, 0, 1 + i),
+    time: null,
+    amount: 50,
+    type: 'debit',
+    narration: 'UPI-PRIYA SHARMA-priya.s@okaxis-UTIB0001-123456789012-NA',
+  }));
+  const top = buildCards(computeStats(person)).find((c) => c.id === 'top');
+  assert.equal(top.share, undefined);
 });

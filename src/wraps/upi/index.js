@@ -1,8 +1,8 @@
 // UPI Wrapped: the home screen, reading statements, and starting the story.
 import { parseStatement, PasswordNeeded, UnsupportedFile } from './parse/index.js';
 import { computeStats, PERSONAS, DEFAULT_PERSONA } from './stats.js';
-import { buildCards } from './cards.js';
-import { drawShareCard } from './share.js';
+import { buildCards, teaserLines } from './cards.js';
+import { drawShareCard, drawStatCard } from './share.js';
 import { sampleTransactions } from './sample.js';
 import { num, rupees, escapeHtml as e, wrappedYear } from '../../core/format.js';
 import {
@@ -17,6 +17,7 @@ import {
   showToast,
   showLoading,
   every,
+  later,
   clearScreenTimers,
 } from '../../core/ui.js';
 import { playStory } from '../../core/story.js';
@@ -431,11 +432,29 @@ function start(txns, isSample, problems = []) {
   if (isSample) cards[0].html = cards[0].html.replace('<p class="kicker">', '<p class="kicker">Sample data · ');
   if (problems.length) showToast(`Skipped ${problems.length} file${problems.length > 1 ? 's' : ''} we couldn't read`);
 
+  // A few teaser lines from their own data, then the story. Tap to skip.
+  const lines = teaserLines(stats);
+  const STEP = 750;
+  showLoading(lines, STEP);
+  let begun = false;
+  const begin = () => {
+    if (begun) return;
+    begun = true;
+    app.removeEventListener('click', begin);
+    play(stats, cards);
+  };
+  // Listen from the next tick, or the tap that started this would skip it at once.
+  later(0, () => app.addEventListener('click', begin));
+  later(lines.length * STEP, begin);
+}
+
+function play(stats, cards) {
   playStory({
     cards,
     label: 'Your UPI Wrapped story',
     formatters: { rupees },
     makeShareImage: () => drawShareCard(stats),
+    makeCardImage: (spec) => drawStatCard(spec, stats.to.getFullYear()),
     shareFileName: `upi-wrapped-${stats.to.getFullYear()}.png`,
     shareText: `I'm "${stats.persona.name}" on UPI Wrapped. Make yours: https://${SITE_URL}`,
     onExit: () => mount(),
