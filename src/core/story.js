@@ -107,6 +107,7 @@ export function playStory(opts) {
     if (act === 'share-card') shareCard(story.index);
     if (act === 'save') save();
     if (act === 'restart') exit();
+    if (act === 'zoom') zoom();
   });
 
   // WhatsApp's link can carry text and the site link (not the image: that
@@ -120,6 +121,14 @@ export function playStory(opts) {
 
 document.addEventListener('keydown', (ev) => {
   if (!story) return;
+  const big = app.querySelector('.zoom');
+  if (big) {
+    if (ev.key === 'Escape' || ev.key === 'Enter' || ev.key === ' ') {
+      ev.preventDefault();
+      big.click();
+    }
+    return;
+  }
   if (ev.key === 'Escape') return exit();
   if (ev.target.closest?.('input')) return; // arrow keys move a slider, not the story
   if (ev.key === ' ' && ev.target.closest?.('button, a')) return; // Space presses the button
@@ -222,6 +231,25 @@ async function prepareShareImage() {
   s.shareUrl = URL.createObjectURL(blob);
   const img = app.querySelector('.share-preview');
   if (img) img.src = s.shareUrl;
+}
+
+// The share card full screen, readable, until tapped again.
+function zoom() {
+  if (!story?.shareUrl || app.querySelector('.zoom')) return;
+  const back = document.activeElement;
+  const big = document.createElement('div');
+  big.className = 'zoom';
+  big.setAttribute('role', 'dialog');
+  big.setAttribute('aria-modal', 'true');
+  big.setAttribute('aria-label', 'Your card, full size');
+  big.tabIndex = -1;
+  big.innerHTML = `<img src="${story.shareUrl}" alt="Your shareable card, full size" /><p>Tap anywhere to close</p>`;
+  big.addEventListener('click', () => {
+    big.remove();
+    back?.focus?.();
+  });
+  app.appendChild(big);
+  big.focus();
 }
 
 async function share() {

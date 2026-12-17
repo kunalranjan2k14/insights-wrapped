@@ -132,7 +132,7 @@ with sync_playwright() as p:
         ids = page.eval_on_selector_all(".card", "els => els.length")
         check(f"{f}: payments", pays == EXPECT_PAYMENTS, f"got {pays}")
         check(f"{f}: spent", abs(spent - EXPECT_SPENT) <= 1, f"got {spent}")
-        top = page.get_attribute('.card[data-id="top"] .big.name', "data-final") or ""
+        top = page.get_attribute('[data-top]', "data-top") or ""
         check(f"{f}: top merchant", top.strip() == "Raghu Tea Stall", f"got {top!r}, {ids} cards")
 
     # 4) Sample story: walk every card and screenshot it.
@@ -151,7 +151,7 @@ with sync_playwright() as p:
     wa = page.get_attribute(".card.active a.btn-whatsapp", "href") or ""
     from urllib.parse import unquote
     check("WhatsApp button opens WhatsApp with the link", wa.startswith("https://wa.me/?text=") and "insights-wrapped" in unquote(wa), wa[:80])
-    check("WhatsApp message names the personality, no money", "Devotee" in unquote(wa) and "₹" not in unquote(wa), unquote(wa))
+    check("WhatsApp message names the personality, no money", "Auto-Hailer" in unquote(wa) and "₹" not in unquote(wa), unquote(wa))
     # Save the share image itself
     with page.expect_download() as dl:
         page.click('[data-act="save"]')
@@ -395,20 +395,8 @@ with sync_playwright() as p:
     check("clock: says how far off the guess was", "off by" in (g.text_content(".card.active .score") or "").lower(), g.text_content(".card.active .score"))
     check("clock: dial revealed", g.locator(".card.active .clock.waiting").count() == 0)
 
-    # Your #1: name hidden until you pick.
-    goto_card("top")
-    check("top: #1 hidden until you pick", (g.text_content(".card.active .big.name") or "").strip() == "?")
-    names = [t.strip() for t in g.locator(".card.active .quiz button").all_text_contents()]
-    check("top: offers the real #1 among the choices", any("Raghu Tea Stall" in n for n in names), str(names))
-    answer_quiz("top", next(i for i, n in enumerate(names) if "Raghu Tea Stall" in n))
-    check("top: right pick is called right", "right" in (g.get_attribute(".card.active .quiz", "class") or ""))
-    check("top: #1 revealed", (g.text_content(".card.active .big.name") or "").strip() == "Raghu Tea Stall")
-    check("top: then asks how many times you paid them", "Raghu Tea Stall" in (g.text_content(".card.active .guess-q") or ""))
-    check("top: other places stay hidden until you guess", g.locator(".card.active .rank:not([hidden])").count() == 0)
-    g.click(".card.active .guess-lock")
-    g.wait_for_selector(".card.active .score", timeout=3000)
-    check("top: count guess scored", "%" in (g.text_content(".card.active .score") or ""))
-    check("top: other places revealed", g.locator(".card.active .rank:not([hidden])").count() == 1)
+    # His call: the race is the #1 card now, no separate one.
+    check("top: no separate #1 card when there's a race", g.locator('.card[data-id="top"]').count() == 0)
 
     # Race: back a lane, then it runs.
     goto_card("race")
@@ -422,6 +410,13 @@ with sync_playwright() as p:
     rv = (g.text_content(".card.active .race-verdict") or "").strip()
     check("race: tells you how your pick did", len(rv) > 5, rv)
     check("race: your pick is marked", g.locator(".card.active .race .lane.picked").count() == 1)
+    # Then: how many times did you pay the winner? (what the #1 card used to ask)
+    g.wait_for_selector(".card.active .count-guess:not([hidden])", timeout=3000)
+    check("race: then asks how many times you paid the winner", "Raghu Tea Stall" in (g.text_content(".card.active .guess-q") or ""))
+    g.click(".card.active .guess-lock")
+    g.wait_for_selector(".card.active .score", timeout=3000)
+    check("race: count guess scored", "%" in (g.text_content(".card.active .score") or ""))
+    check("race: payments and total shown after the guess", "payments to Raghu Tea Stall" in (g.text_content(".card.active [data-after-count]") or ""))
     calls = g.evaluate("window.__callouts")
     check("race: calls out when the lead changes", any("overtakes" in c for c in calls), str(calls[:3]))
 
@@ -509,7 +504,7 @@ with sync_playwright() as p:
     goto_card("streak")
     check("streak: days count up after the answer", "?" not in g.text_content(".card.active .big"))
     goto_card("compare")
-    check("compare: momos, tickets and trips show", g.locator(".card.active .odd-list:not([hidden]) li").count() == 3)
+    check("compare: momos, tickets and trips show", g.locator(".card.active .units:not([hidden]) li").count() == 3)
     goto_card("subs")
     check("subs: the list shows after the answer", g.locator(".card.active .rank:not([hidden]) li").count() >= 2)
     goto_card("whom")
@@ -534,7 +529,7 @@ with sync_playwright() as p:
     gr.goto(BASE)
     gr.click("#sample")
     gr.wait_for_selector(".card.active", timeout=15000)
-    gr.evaluate("""() => { for (let k = 0; k < 40; k++) { if (document.querySelector('.card.active').dataset.id === 'top') return;
+    gr.evaluate("""() => { for (let k = 0; k < 40; k++) { if (document.querySelector('.card.active').dataset.id === 'clock') return;
         document.dispatchEvent(new KeyboardEvent('keydown', {key: 'ArrowRight'})); } }""")
     gr.wait_for_timeout(1200)
     spot = None
@@ -544,7 +539,7 @@ with sync_playwright() as p:
         if plain:
             spot = pt
             break
-    check("race: found a plain spot on #1 over a race lane", spot is not None)
+    check("race: found a plain spot on the card before the race, over a lane", spot is not None)
     if spot:
         gr.touchscreen.tap(spot[0], spot[1])
         gr.wait_for_timeout(900)
@@ -574,6 +569,17 @@ with sync_playwright() as p:
     fits = g.evaluate("""() => { const n = document.querySelector('.card.active .persona-name'); const r = n.getBoundingClientRect(); return r.left >= -1 && r.right <= innerWidth + 1 }""")
     check("persona: the name fits on screen", fits)
     check("persona: shows a second trait", (g.text_content(".card.active .trait") or "").strip().startswith("…with"))
+    # His phone report: the card preview was too small to read. Tap it to see it big.
+    g.wait_for_function("document.querySelector('.card.active .share-preview')?.src?.startsWith('blob:')", timeout=10000)
+    g.click(".card.active .share-frame")
+    g.wait_for_selector(".zoom img", timeout=3000)
+    g.wait_for_timeout(500)  # let the opening animation finish
+    zw = g.evaluate("document.querySelector('.zoom img').getBoundingClientRect().width")
+    check("persona: tapping the preview shows the card big", zw >= 300, f"width={zw:.0f}")
+    check("persona: still on the card with the big view open", on("persona"))
+    g.click(".zoom")
+    g.wait_for_timeout(200)
+    check("persona: tapping again closes the big view", g.locator(".zoom").count() == 0 and on("persona"))
     btm = g.evaluate("document.querySelector('.card.active .share-actions [data-act=share]').getBoundingClientRect().bottom")
     check("persona: Share my card fits on a 390x844 screen without scrolling", btm <= 844, f"bottom={btm:.0f}")
     tally = (g.text_content(".card.active .tally") or "").strip()

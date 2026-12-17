@@ -1994,3 +1994,37 @@ canvas.scratch {
   font-weight: 600;
   opacity: 0.7;
 }
+.units {
+  list-style: none;
+  padding: 0;
+  display: grid;
+  gap: 10px;
+}
+.units li {
+  display: grid;
+  grid-template-columns: 44px 1fr;
+  align-items: center;
+  gap: 10px;
+  font-size: 18px;
+  font-weight: 700;
+  padding: 8px 12px 6px 8px;
+  background: var(--paper);
+  color: var(--ink);
+  border: var(--line);
+  border-radius: 14px;
+}
+.units .u-icon {
+  font-size: 30px;
+  text-align: center;
+}
+.units b {
+  font-family: var(--display);
+  font-weight: 400;
+  font-size: 28px;
+}
+.units small {
+  display: block;
+  font-size: 13px;
+  font-weight: 600;
+  opacity: 0.7;
+}

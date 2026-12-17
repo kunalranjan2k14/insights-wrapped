@@ -352,3 +352,49 @@
     min-height: 0;
   }
 }
+
+/* The preview is a button: tap it to see the card full size. */
+button.share-frame {
+  padding: 0;
+  font: inherit;
+  color: inherit;
+  cursor: zoom-in;
+}
+.share-frame .zoom-hint {
+  position: absolute;
+  left: 50%;
+  bottom: 8px;
+  transform: translateX(-50%);
+  white-space: nowrap;
+  padding: 4px 9px 2px;
+  border-radius: 999px;
+  background: var(--ink);
+  color: var(--paper);
+  font-size: 12px;
+  font-weight: 800;
+}
+.zoom {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  padding: calc(16px + var(--safe-top, 0px)) 16px 16px;
+  background: rgba(26, 16, 51, 0.92);
+  cursor: zoom-out;
+  animation: pop 0.2s ease;
+}
+.zoom img {
+  max-width: 100%;
+  max-height: calc(100% - 40px);
+  border-radius: 18px;
+  border: 3px solid var(--paper);
+}
+.zoom p {
+  color: var(--paper);
+  font-weight: 700;
+  font-size: 15px;
+}

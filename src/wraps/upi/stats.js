@@ -296,137 +296,64 @@ export function computeStats(txns) {
   const [primary, second] = personaOf(stats);
   stats.persona = primary;
   stats.trait = second;
-  stats.badges = BADGES.filter((b) => b.test(stats));
+  stats.badgeList = badgesFor(stats);
+  stats.badges = stats.badgeList.filter((b) => b.got);
   return stats;
 }
 
-// Badges to collect. Each person unlocks the ones their statement earns; the
-// bars are high on purpose, so a typical year unlocks 3 to 8 of them.
+// Badges to collect. Count bars are for a full year and shrink with a shorter
+// statement (8 months needs two-thirds as many). {n} is the bar, as shown.
+// Set for a regular user, so a typical year unlocks a handful, not all.
+const yr = (id, icon, name, why, n, value) => ({ id, icon, name, why, n, scale: true, value });
+const fixed = (id, icon, name, why, n, value) => ({ id, icon, name, why, n, scale: false, value });
 export const BADGES = [
-  {
-    id: 'chai100',
-    icon: '🍵',
-    name: 'Chai Century',
-    why: '300+ chai-sized payments',
-    test: (s) => s.chai.count >= 300,
-  },
-  {
-    id: 'twoam',
-    icon: '⏰',
-    name: '2 AM Club',
-    why: '5+ payments between 1 and 4 am',
-    test: (s) => s.hasTimes && s.byHour[1] + s.byHour[2] + s.byHour[3] >= 5,
-  },
-  { id: 'metro', icon: '🚇', name: 'Metro Regular', why: '150+ metro rides', test: (s) => s.metro >= 150 },
-  { id: 'sale', icon: '🛍️', name: 'Sale Victim', why: 'A ₹5,000+ order in sale season', test: (s) => s.saleSplurge },
-  {
-    id: 'subs',
-    icon: '📺',
-    name: 'Subscription Collector',
-    why: '5+ things on repeat every month',
-    test: (s) => s.subs.length >= 5,
-  },
-  { id: 'delivery', icon: '🛵', name: 'Delivery Regular', why: '300+ food orders', test: (s) => s.food.count >= 300 },
-  {
-    id: 'quick',
-    icon: '⚡',
-    name: '10-Minute Addict',
-    why: '300+ quick-commerce orders',
-    test: (s) => s.quick.count >= 300,
-  },
-  {
-    id: 'owl',
-    icon: '🦉',
-    name: 'Night Owl',
-    why: '15% of payments after 11 pm',
-    test: (s) => s.hasTimes && s.late.share >= 0.15,
-  },
-  { id: 'early', icon: '🌅', name: 'Early Bird', why: '50+ payments before 8 am', test: (s) => s.early >= 50 },
-  {
-    id: 'streak',
-    icon: '🔥',
-    name: 'Streak Master',
-    why: '100 days in a row with a payment',
-    test: (s) => s.streak.longest >= 100,
-  },
-  {
-    id: 'explorer',
-    icon: '🧭',
-    name: 'Explorer',
-    why: 'Paid 100+ different places',
-    test: (s) => s.uniqueMerchants >= 100,
-  },
-  {
-    id: 'loyal',
-    icon: '💛',
-    name: 'Loyal Customer',
-    why: '300+ payments to one place',
-    test: (s) => (s.topByCount[0]?.count || 0) >= 300,
-  },
-  {
-    id: 'bigday',
-    icon: '🎉',
-    name: 'Big Day Out',
-    why: '15+ payments in a single day',
-    test: (s) => s.busiestDay.count >= 15,
-  },
-  {
-    id: 'round',
-    icon: '🎯',
-    name: 'Round Figures',
-    why: '100+ payments of exact hundreds',
-    test: (s) => s.roundFigures >= 100,
-  },
-  {
-    id: 'small',
-    icon: '🪙',
-    name: 'Small Change',
-    why: '500+ payments of ₹50 or less',
-    test: (s) => s.small.count >= 500,
-  },
-  {
-    id: 'weekend',
-    icon: '🏖️',
-    name: 'Weekend Warrior',
-    why: '40% of payments on weekends',
-    test: (s) => s.weekend >= 0.4,
-  },
-  { id: 'coffee', icon: '☕', name: 'Coffee Snob', why: '100+ café coffees', test: (s) => s.coffee >= 100 },
-  {
-    id: 'cabs',
-    icon: '🛺',
-    name: 'Auto Pilot',
-    why: '500+ cab, auto or metro rides',
-    test: (s) => s.travel.count >= 500,
-  },
-  {
-    id: 'treasurer',
-    icon: '🧾',
-    name: 'Group Treasurer',
-    why: 'Paid friends 50+ times',
-    test: (s) => s.whom.reduce((n, p) => n + p.paid, 0) >= 50,
-  },
-  {
-    id: 'sip',
-    icon: '📈',
-    name: 'SIP Sipper',
-    why: 'Invested every month for a year',
-    test: (s) => s.investMonths >= 12,
-  },
-  { id: 'onerupee', icon: '🧐', name: 'One-Coin Mystery', why: 'Paid exactly ₹1. Why?', test: (s) => s.oneRupee >= 1 },
-  {
-    id: 'doubletap',
-    icon: '👆',
-    name: 'Panic Double Tap',
-    why: 'The same payment twice in a minute, twice over',
-    test: (s) => s.doubleTaps >= 2,
-  },
+  yr('chai100', '🍵', 'Chai Century', '{n}+ payments of ₹30 or less', 150, (s) => s.chai.count),
+  fixed('twoam', '⏰', '2 AM Club', '{n}+ payments between 1 and 4 am', 3, (s) =>
+    s.hasTimes ? s.byHour[1] + s.byHour[2] + s.byHour[3] : 0
+  ),
+  yr('metro', '🚇', 'Metro Regular', '{n}+ metro rides', 80, (s) => s.metro),
+  fixed('sale', '🛍️', 'Sale Victim', 'A ₹5,000+ order in October or November', 1, (s) => (s.saleSplurge ? 1 : 0)),
+  fixed('subs', '📺', 'Subscription Collector', '{n}+ things on repeat every month', 3, (s) => s.subs.length),
+  yr('delivery', '🛵', 'Delivery Regular', '{n}+ food orders', 120, (s) => s.food.count),
+  yr('quick', '⚡', '10-Minute Addict', '{n}+ quick-commerce orders', 100, (s) => s.quick.count),
+  fixed('owl', '🦉', 'Night Owl', '{n}% of payments after 11 pm', 12, (s) => (s.hasTimes ? s.late.share * 100 : 0)),
+  yr('early', '🌅', 'Early Bird', '{n}+ payments before 8 am', 30, (s) => s.early),
+  yr('streak', '🔥', 'Streak Master', '{n} days in a row with a payment', 30, (s) => s.streak.longest),
+  yr('explorer', '🧭', 'Explorer', 'Paid {n}+ different places', 60, (s) => s.uniqueMerchants),
+  yr('loyal', '💛', 'Loyal Customer', '{n}+ payments to one place', 150, (s) => s.topByCount[0]?.count || 0),
+  fixed('bigday', '🎉', 'Big Day Out', '{n}+ payments in a single day', 10, (s) => s.busiestDay.count),
+  yr('round', '🎯', 'Round Figures', '{n}+ payments of exact hundreds', 40, (s) => s.roundFigures),
+  yr('small', '🪙', 'Small Change', '{n}+ payments of ₹50 or less', 250, (s) => s.small.count),
+  fixed('weekend', '🏖️', 'Weekend Warrior', '{n}% of payments on weekends', 40, (s) => s.weekend * 100),
+  yr('coffee', '☕', 'Coffee Snob', '{n}+ café coffees', 40, (s) => s.coffee),
+  yr('cabs', '🛺', 'Auto Pilot', '{n}+ cab, auto or metro rides', 200, (s) => s.travel.count),
+  yr('treasurer', '🧾', 'Group Treasurer', 'Paid friends {n}+ times', 25, (s) =>
+    s.whom.reduce((n, p) => n + p.paid, 0)
+  ),
+  yr('sip', '📈', 'SIP Sipper', 'Invested in {n}+ different months', 9, (s) => s.investMonths),
+  fixed('onerupee', '🧐', 'One-Coin Mystery', 'A payment of exactly ₹1. Why?', 1, (s) => s.oneRupee),
+  fixed('doubletap', '👆', 'Panic Double Tap', 'The same payment twice within a minute', 1, (s) => s.doubleTaps),
 ];
 
-// Personalities, in priority order: the first one a statement scores 1+ on is
-// theirs. The next-strongest becomes their second trait. Each has a kind line
-// and a roast; the roasts tease habits, never money troubles, religion, caste
-// or region.
+// Each badge with its bar for this statement, and whether it's unlocked.
+function badgesFor(s) {
+  const f = Math.min(1, Math.max(0.25, s.days / 365));
+  return BADGES.map((b) => {
+    const need = b.scale ? Math.max(1, Math.round(b.n * f)) : b.n;
+    return {
+      id: b.id,
+      icon: b.icon,
+      name: b.name,
+      why: b.why.replace('{n}', need.toLocaleString('en-IN')),
+      got: b.value(s) >= need,
+    };
+  });
+}
+
+// Personalities. Each scores how far past its bar a statement is (1 = just
+// at the bar); the strongest one at or past its bar is theirs, the runner-up
+// (at 60%+ of its bar) their second trait. Each has a kind line and a roast;
+// the roasts tease habits, never money troubles, religion, caste or region.
 const share = (n, s) => n / s.payments;
 export const PERSONAS = [
   {
@@ -533,7 +460,7 @@ export const PERSONAS = [
     id: 'investor',
     name: 'The Quiet Investor',
     trait: 'with investor discipline',
-    score: (s) => s.investMonths / 10,
+    score: (s) => s.investMonths / (10 * Math.min(1, s.days / 365)),
     line: 'Spends a little, saves a little. Annoyingly sensible.',
     roast: 'Your SIP is the only thing in your life that shows up on time.',
   },
@@ -541,7 +468,7 @@ export const PERSONAS = [
     id: 'explorer',
     name: 'The Scan-Everything Explorer',
     trait: 'with explorer energy',
-    score: (s) => s.uniqueMerchants / 120,
+    score: (s) => s.uniqueMerchants / (120 * Math.min(1, Math.max(0.25, s.days / 365))),
     line: 'New shop, new QR, no hesitation.',
     roast: 'You have scanned more QR codes than you have read books.',
   },
@@ -558,7 +485,8 @@ export const DEFAULT_PERSONA = {
 // [personality, second trait or null]
 function personaOf(s) {
   const scored = PERSONAS.map((p) => ({ p, score: p.score(s) }));
-  const primary = scored.find((x) => x.score >= 1)?.p || DEFAULT_PERSONA;
+  const best = [...scored].sort((a, b) => b.score - a.score)[0];
+  const primary = best && best.score >= 1 ? best.p : DEFAULT_PERSONA;
   const second = scored.filter((x) => x.p !== primary && x.score >= 0.6).sort((a, b) => b.score - a.score)[0];
   return [primary, second ? second.p.trait : null];
 }

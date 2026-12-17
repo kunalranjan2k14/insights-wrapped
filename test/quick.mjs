@@ -7,7 +7,7 @@ import { parseCsv } from '../src/wraps/upi/parse/csv.js';
 import { computeStats } from '../src/wraps/upi/stats.js';
 import { sampleTransactions } from '../src/wraps/upi/sample.js';
 import { merchantOf } from '../src/wraps/upi/merchant.js';
-import { wrappedYear } from '../src/core/format.js';
+import { wrappedYear, escapeHtml } from '../src/core/format.js';
 import { guessLine, buildCards, teaserLines } from '../src/wraps/upi/cards.js';
 import { shareablePlace } from '../src/wraps/upi/share.js';
 
@@ -160,7 +160,7 @@ test('Stats for the 2025 sample year', () => {
   assert.deepEqual([s.biggest.name, s.biggest.amount, ymd(s.biggest.date)], ['Flipkart', 24999, '2025-10-18']);
   assert.equal(ymd(s.topMonth), '2025-10-01');
   assert.equal(s.topWeekday, 'Saturday');
-  assert.equal(s.persona.id, 'delivery');
+  assert.equal(s.persona.id, 'commuter');
 });
 
 test('Stats: no payments out means no story', () => {
@@ -168,15 +168,49 @@ test('Stats: no payments out means no story', () => {
   assert.equal(computeStats([credit]), null);
 });
 
-test('Personality: late-night spending wins over everything else', () => {
-  const txns = Array.from({ length: 20 }, (_, i) => ({
-    date: new Date(2026, 0, 1 + i),
-    time: i < 5 ? '01:30' : '14:00',
-    amount: 400,
+test('Personality: the strongest match wins, not the first in the list', () => {
+  // His case: 13% of payments after 11 pm just clears the 12% bar, but food
+  // orders are far past theirs, so he is a Delivery Devotee, with the night
+  // owl as his second trait.
+  const txns = Array.from({ length: 100 }, (_, i) => ({
+    date: new Date(2026, 0, 1 + (i % 28)),
+    time: i < 13 ? '23:30' : '14:00',
+    amount: 300,
+    type: 'debit',
+    narration:
+      i < 40
+        ? 'UPI/DR/1/SWIGGY/YESB/swiggy@ybl'
+        : `UPI/DR/1/SHOP${String.fromCharCode(65 + (i % 26))} KUMAR/YESB/q@ybl`,
+  }));
+  const s = computeStats(txns);
+  assert.equal(s.persona.id, 'delivery');
+  assert.equal(s.trait, 'with night-owl tendencies');
+  // Late night only, everything else ordinary: Midnight Spender.
+  const late = txns.map((t, i) => ({
+    ...t,
+    time: i < 30 ? '01:30' : '14:00',
+    narration: `UPI/DR/1/SHOP${String.fromCharCode(65 + (i % 26))} KUMAR/YESB/q@ybl`,
+  }));
+  assert.equal(computeStats(late).persona.id, 'midnight');
+});
+
+test('Badges: bars shrink with a shorter statement', () => {
+  // 100 food orders in 4 months is a 300-a-year pace: Delivery Regular.
+  const four = Array.from({ length: 100 }, (_, i) => ({
+    date: new Date(2026, 3, 1 + Math.floor(i * 1.2)),
+    time: '20:00',
+    amount: 300,
     type: 'debit',
     narration: 'UPI/DR/1/SWIGGY/YESB/swiggy@ybl',
   }));
-  assert.equal(computeStats(txns).persona.id, 'midnight');
+  const s = computeStats(four);
+  assert.ok(
+    s.badges.some((b) => b.id === 'delivery'),
+    s.badgeList.find((b) => b.id === 'delivery').why
+  );
+  // The bar shown is the one for this statement, not a full year's.
+  assert.match(s.badgeList.find((b) => b.id === 'delivery').why, /^\d+\+ food orders$/);
+  assert.notEqual(s.badgeList.find((b) => b.id === 'delivery').why, '120+ food orders');
 });
 
 test('Wrapped year: last year until the end of March, then this year', () => {
@@ -390,9 +424,9 @@ test('Stage 4: usual, subscriptions, biggest week, who owes whom, badges', async
   // Friends you both paid and got money from, most back-and-forth first.
   assert.equal(s.whom[0].name, 'Rahul S');
   assert.ok(s.whom.every((p) => p.paid > 0 && p.got > 0));
-  // Badges: 3 to 8 even for the sample's very busy year, each from the master list.
-  assert.ok(s.badges.length >= 3 && s.badges.length <= 8, `${s.badges.length} badges`);
-  assert.ok(s.badges.every((b) => BADGES.includes(b)));
+  // Badges: the sample's very busy year unlocks many, never all.
+  assert.ok(s.badges.length >= 3 && s.badges.length < BADGES.length, `${s.badges.length} badges`);
+  assert.equal(s.badgeList.length, BADGES.length);
   assert.ok(BADGES.length >= 20);
 });
 
@@ -423,7 +457,7 @@ test('Stage 4: 15 personalities, a second trait, and roast or nice copy on every
   assert.ok(all.every((p) => p.line && p.roast));
   assert.ok(PERSONAS.every((p) => /^with /.test(p.trait)));
   const s = computeStats(sampleTransactions(2025));
-  assert.equal(s.persona.id, 'delivery');
+  assert.equal(s.persona.id, 'commuter');
   assert.match(s.trait, /^with /);
   const roast = buildCards(s, { mode: 'roast' });
   const nice = buildCards(s, { mode: 'nice' });
@@ -439,8 +473,8 @@ test('Stage 4: 15 personalities, a second trait, and roast or nice copy on every
   for (let i = 0; i < roast.length; i++) {
     assert.notEqual(main(roast[i].html), main(nice[i].html), `${roast[i].id} changes its main text with the tone`);
   }
-  assert.ok(roast.find((c) => c.id === 'persona').html.includes(s.persona.roast));
-  assert.ok(nice.find((c) => c.id === 'persona').html.includes(s.persona.line));
+  assert.ok(roast.find((c) => c.id === 'persona').html.includes(escapeHtml(s.persona.roast)));
+  assert.ok(nice.find((c) => c.id === 'persona').html.includes(escapeHtml(s.persona.line)));
 });
 
 test("Stage 4: share cards never carry money or a friend's name", () => {
@@ -540,4 +574,26 @@ test('Review: who-owes-whom asks no question when two friends tie', () => {
   assert.equal(s.whom.length, 2);
   const card = buildCards(s).find((c) => c.id === 'whom');
   assert.ok(!card.html.includes('class="quiz'), 'no quiz on a tie');
+});
+
+test('His call: the race is the #1 card; a one-month statement still gets #1', () => {
+  const s = computeStats(sampleTransactions(2025));
+  const cards = buildCards(s);
+  assert.ok(cards.some((c) => c.id === 'race'));
+  assert.ok(!cards.some((c) => c.id === 'top'), 'no separate #1 card when there is a race');
+  const race = cards.find((c) => c.id === 'race');
+  assert.match(race.html, /How many times did you pay Raghu Tea Stall/);
+  const june = buildCards(computeStats(sampleTransactions(2025).filter((t) => t.date.getMonth() === 5)));
+  assert.ok(june.some((c) => c.id === 'top') && !june.some((c) => c.id === 'race'));
+});
+
+test('His call: pick your streak from four lengths, nothing gives it away', () => {
+  const s = computeStats(sampleTransactions(2025));
+  const c = buildCards(s).find((x) => x.id === 'streak');
+  const opts = [...c.html.matchAll(/<button>([^<]+)<\/button>/g)].map((m) => m[1]);
+  assert.equal(opts.length, 4);
+  assert.equal(new Set(opts).size, 4);
+  assert.ok(opts.includes('365 days'));
+  // The date sentence stays hidden until you answer.
+  assert.match(c.html, /<p class="lead" data-after-quiz hidden>/);
 });

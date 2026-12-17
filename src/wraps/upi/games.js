@@ -310,7 +310,7 @@ export function overtakes(race) {
 
 const ordinal = (n) => `${n}${['th', 'st', 'nd', 'rd'][n % 100 > 10 && n % 100 < 14 ? 0 : n % 10] || 'th'}`;
 
-export function mountRace(card, s) {
+export function mountRace(card, s, onDone) {
   const race = card.querySelector('.race');
   const lanes = [...race.querySelectorAll('.lane')];
   const final = Math.max(...s.race.series.map((r) => r.counts.at(-1)));
@@ -340,6 +340,7 @@ export function mountRace(card, s) {
       rank === 0 ? 'Your pick won. Called it.' : `Your pick came ${ordinal(rank + 1)}. Never bet on a race.`;
     sfx(rank === 0 ? 'tada' : 'card');
     buzz(rank === 0 ? [20, 40, 20] : 60);
+    onDone?.();
   };
   const go = (pick) => {
     if (race.classList.contains('running') || race.classList.contains('done')) return;

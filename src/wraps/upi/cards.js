@@ -1,5 +1,5 @@
 import { num, rupees, rupeesFull, day, month, dayYear, escapeHtml as e, plural } from '../../core/format.js';
-import { PERSONAS, DEFAULT_PERSONA, BADGES } from './stats.js';
+import { PERSONAS, DEFAULT_PERSONA } from './stats.js';
 import {
   guessHtml,
   mountGuess,
@@ -153,7 +153,10 @@ export function buildCards(s, { guess, isSample, mode = 'roast' } = {}) {
     });
   }
 
-  if (s.topByCount.length) {
+  const raceOn = s.race.series.length >= 3 && s.race.months.length >= 2;
+  // The race already shows your #1, so this card is only for a statement too
+  // short for a race (one month).
+  if (s.topByCount.length && !raceOn) {
     const [first, ...rest] = s.topByCount;
     const who = topQuiz(s);
     cards.push({
@@ -190,7 +193,7 @@ export function buildCards(s, { guess, isSample, mode = 'roast' } = {}) {
       accent: '#ffd23f',
       html: `
         <p class="kicker">Your #1, no contest</p>
-        <p class="big name" data-final="${e(first.name)}">${who ? '?' : e(first.name)}</p>
+        <p class="big name" data-final="${e(first.name)}" data-top="${e(first.name)}">${who ? '?' : e(first.name)}</p>
         ${who ? quizHtml('Who do you pay the most?', who.labels) : ''}
         ${countGuessHtml(first.name, first.count, { hidden: !!who })}
         <p class="lead" data-after-count hidden>${plural(first.count, 'payment')}. ${e(rupeesFull(first.amount))} in total. ${T('A loyal regular.', 'They should name a table after you.')}</p>
@@ -204,8 +207,9 @@ export function buildCards(s, { guess, isSample, mode = 'roast' } = {}) {
     });
   }
 
-  if (s.race.series.length >= 3 && s.race.months.length >= 2) {
+  if (raceOn) {
     const winner = s.race.series[0];
+    const first = s.topByCount[0];
     const named = winner.shop;
     cards.push({
       id: 'race',
@@ -217,7 +221,11 @@ export function buildCards(s, { guess, isSample, mode = 'roast' } = {}) {
           ? `${winner.name} won the race for my #1 on UPI this year.`
           : 'A real person won the race for my #1 on UPI this year. They know who they are.',
       },
-      mount: (el) => mountRace(el, s),
+      // After the race: how many times did you pay the winner?
+      mount: (el) => {
+        mountCountGuess(el, first.count);
+        mountRace(el, s, () => unhide(el.querySelector('.count-guess')));
+      },
       aurora: ['#ffd23f', '#4dc3ff', '#ff3d7f'],
       bg: '#fff6e0',
       fg: '#1a1033',
@@ -225,7 +233,9 @@ export function buildCards(s, { guess, isSample, mode = 'roast' } = {}) {
       html: `
         <p class="kicker">The race for #1</p>
         <p class="lead">${T('Month by month, who got the most of your payments. Tap the one you think wins.', 'Month by month, who fought hardest for your money. Back a winner.')}</p>
-        ${raceHtml(s)}`,
+        ${raceHtml(s)}
+        ${countGuessHtml(first.name, first.count, { hidden: true })}
+        <p class="lead" data-after-count hidden data-top="${e(first.name)}">${plural(first.count, 'payment')} to ${e(first.name)}. ${e(rupeesFull(first.amount))} in total. ${T('A loyal regular.', 'They should name a table after you.')}</p>`,
     });
   }
 
@@ -504,14 +514,17 @@ export function buildCards(s, { guess, isSample, mode = 'roast' } = {}) {
     const live =
       st.current >= 7 && dayKeyOf(s.to) === dayKeyOf(new Date(st.currentFrom.getTime() + (st.current - 1) * 86400000));
     const n = live ? st.current : st.longest;
-    const fake = decoy(n);
+    const q = streakChoices(n);
     cards.push({
       id: 'streak',
       mount: (el, { countUp }) =>
         mountQuiz(el, {
-          answer: n > fake ? 0 : 1,
-          verdict: (right) => (right ? 'Right. You know your habits.' : 'Wrong way. Your thumb has a mind of its own.'),
-          onAnswer: countUp,
+          answer: q.answer,
+          verdict: (right) => (right ? 'Right. You know your habits.' : 'Nope. Your thumb has a mind of its own.'),
+          onAnswer: () => {
+            countUp();
+            el.querySelectorAll('[data-after-quiz]').forEach(unhide);
+          },
         }),
       share: {
         kicker: live ? 'Still going' : 'Longest streak',
@@ -527,20 +540,26 @@ export function buildCards(s, { guess, isSample, mode = 'roast' } = {}) {
       accent: '#ffd23f',
       html: `
         <div class="deco" style="right:-20px;top:12%;font-size:170px;opacity:.2">🔥</div>
-        <p class="kicker">${live ? 'Still going' : 'Your longest streak'}</p>
-        <p class="lead">${
+        <p class="kicker">${live ? 'Your streak' : 'Your longest streak'}</p>
+        ${quizHtml(
           live
-            ? `You haven't gone a single day without UPI since ${e(day(st.currentFrom))}.`
-            : `From ${e(day(st.longestFrom))} to ${e(day(st.longestTo))}, a payment every single day.`
-        }</p>
-        ${quizHtml(`More or less than ${plural(fake, 'day')}?`, ['More', 'Less'])}
+            ? 'How many days in a row have you paid for something on UPI, right up to the end of your statement?'
+            : 'What was your longest run of days in a row with a UPI payment?',
+          q.labels.map((d) => plural(d, 'day'))
+        )}
         <p class="big held" data-count="${n}">?</p>
-        <p class="lead">days in a row. ${T('Consistency is a skill.', 'Not one day off. Not even one.')}</p>`,
+        <p class="lead" data-after-quiz hidden>${
+          live
+            ? `days in a row. You haven't gone a single day without UPI since ${e(day(st.currentFrom))}.`
+            : `days in a row, from ${e(day(st.longestFrom))} to ${e(day(st.longestTo))}.`
+        } ${T('Consistency is a skill.', 'Not one day off. Not even one.')}</p>`,
     });
   }
 
   if (s.spent >= 1000) {
-    const units = UNITS.map(([what, price]) => [what, Math.floor(s.spent / price), price]).filter(([, k]) => k >= 1);
+    const units = UNITS.map(([what, price, icon]) => [what, Math.floor(s.spent / price), price, icon]).filter(
+      ([, k]) => k >= 1
+    );
     const [qWhat, qN, qPrice] = units[0];
     const q = bigChoices(qN);
     cards.push({
@@ -553,7 +572,7 @@ export function buildCards(s, { guess, isSample, mode = 'roast' } = {}) {
         }),
       // The units would give the total away, so the share has no numbers.
       share: {
-        kicker: 'In other units',
+        kicker: 'My year, in momos',
         big: 'A lot of momos',
         line: 'is what my UPI year comes to',
         text: 'I converted my UPI year into plates of momos. Do not recommend.',
@@ -563,13 +582,13 @@ export function buildCards(s, { guess, isSample, mode = 'roast' } = {}) {
       fg: '#1a1033',
       accent: '#ff3d7f',
       html: `
-        <p class="kicker">In other units</p>
-        <p class="lead">${e(rupeesFull(s.spent))} is…</p>
-        ${quizHtml(`How many ${qWhat} at ${rupees(qPrice)} each?`, q.labels.map(num))}
-        <ul class="odd-list" data-after-quiz hidden>${units
+        <p class="kicker">Your year, in momos</p>
+        <p class="lead">You spent <b>${e(rupeesFull(s.spent))}</b> on UPI this year. What could that have bought?</p>
+        ${quizHtml(`How many plates of momos, at ${rupees(qPrice)} a plate?`, q.labels.map(num))}
+        <ul class="units" data-after-quiz hidden>${units
           .map(
-            ([what, k, price]) =>
-              `<li><b>${num(k)}</b> ${e(what)} <span class="per">(${e(rupees(price))} each)</span></li>`
+            ([what, k, price, icon]) =>
+              `<li><span class="u-icon">${icon}</span><span><b>${num(k)}</b> ${e(what)}<small>at ${e(rupees(price))} each</small></span></li>`
           )
           .join('')}</ul>
         <p class="note" data-after-quiz hidden>${T('Every one of them, well spent.', 'Choose your next year wisely.')}</p>`,
@@ -634,15 +653,15 @@ export function buildCards(s, { guess, isSample, mode = 'roast' } = {}) {
   if (s.badges.length) {
     cards.push({
       id: 'badges',
-      mount: (el) => mountBadges(el, BADGES),
+      mount: (el) => mountBadges(el, s.badgeList),
       share: {
         kicker: 'Badges unlocked',
-        big: `${s.badges.length}/${BADGES.length}`,
+        big: `${s.badges.length}/${s.badgeList.length}`,
         line: s.badges
           .slice(0, 4)
           .map((b) => b.name)
           .join(' · '),
-        text: `I unlocked ${s.badges.length} of ${BADGES.length} badges on UPI Wrapped, including ${s.badges[0].name}.`,
+        text: `I unlocked ${s.badges.length} of ${s.badgeList.length} badges on UPI Wrapped, including ${s.badges[0].name}.`,
       },
       aurora: ['#ffd23f', '#ff3d7f', '#4dc3ff'],
       bg: '#fff6e0',
@@ -651,8 +670,8 @@ export function buildCards(s, { guess, isSample, mode = 'roast' } = {}) {
       html: `
         <p class="kicker">Badges unlocked</p>
         <p class="big" data-count="${s.badges.length}">${s.badges.length}</p>
-        <p class="lead">of ${BADGES.length}. ${T(s.badges.length >= 6 ? 'A proper collector.' : 'Room to grow.', s.badges.length >= 6 ? 'You collect these like loyalty points.' : 'Next year, try harder. Or less hard.')}</p>
-        ${badgesHtml(s, BADGES)}`,
+        <p class="lead">of ${s.badgeList.length}. ${T(s.badges.length >= 6 ? 'A proper collector.' : 'Room to grow.', s.badges.length >= 6 ? 'You collect these like loyalty points.' : 'Next year, try harder. Or less hard.')}</p>
+        ${badgesHtml(s, s.badgeList)}`,
     });
   }
 
@@ -669,7 +688,7 @@ export function buildCards(s, { guess, isSample, mode = 'roast' } = {}) {
       <button class="btn btn-small reel-stop" data-interactive>✋ Tap to stop the reel</button>
       <p class="lead">${s.trait ? `<b class="trait">…${e(s.trait)}.</b> ` : ''}${e(mode === 'roast' ? s.persona.roast : s.persona.line)}</p>${guessLine(guess, s.persona, isSample)}
       <p class="tally" hidden></p>
-      <div class="share-frame glow"><img class="share-preview" alt="Your shareable card" /><span class="shine"></span></div>
+      <button class="share-frame glow" data-act="zoom" data-interactive aria-label="See your card full size"><img class="share-preview" alt="Your shareable card" /><span class="shine"></span><span class="zoom-hint" aria-hidden="true">🔍 Tap to see it big</span></button>
       <div class="share-actions">
         <button class="btn btn-primary glow" data-act="share">Share my card</button>
         <a class="btn btn-whatsapp" data-whatsapp target="_blank" rel="noopener">${WHATSAPP}WhatsApp</a>
@@ -692,15 +711,23 @@ export function buildCards(s, { guess, isSample, mode = 'roast' } = {}) {
 
 // What the money could have been, for the "in other units" card.
 const UNITS = [
-  ['plates of momos', 120],
-  ['movie tickets', 300],
-  ['Goa trips', 15000],
+  ['plates of momos', 120, '🥟'],
+  ['movie tickets', 300, '🎬'],
+  ['trips to Goa', 15000, '🏖️'],
 ];
 
 // The real number among a half and a double, in a fixed shuffled order.
 function bigChoices(n) {
   const opts = [n, Math.max(1, Math.round(n / 2)), n * 2];
   const order = n % 3;
+  const labels = [...opts.slice(order), ...opts.slice(0, order)];
+  return { labels, answer: labels.indexOf(n) };
+}
+
+// Four streak lengths, far enough apart that the right one isn't obvious.
+function streakChoices(n) {
+  const opts = [...new Set([n, Math.max(1, Math.round(n * 0.45)), Math.round(n * 1.7) + 1, Math.round(n * 2.6) + 2])];
+  const order = n % opts.length;
   const labels = [...opts.slice(order), ...opts.slice(0, order)];
   return { labels, answer: labels.indexOf(n) };
 }
