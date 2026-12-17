@@ -281,3 +281,58 @@ test('Stage 3 games: score, streak, this-or-that, hour labels', async () => {
   const tie = { chai: { count: 5 }, food: { count: 5 }, quick: { count: 0 }, travel: { count: 0 } };
   assert.equal(versusPair(tie), null);
 });
+
+test('mini games: decoys, quizzes, clock distance, small-statement guess', async () => {
+  const g = await import('../src/wraps/upi/games.js');
+  // A decoy is never the real number, for counts and for amounts.
+  for (const n of [3, 4, 7, 10, 55, 120, 999]) assert.notEqual(g.decoy(n), n);
+  assert.equal(g.twoFigures(48321), 48000);
+  assert.equal(g.twoFigures(7), 7);
+  assert.notEqual(g.decoy(48000, g.twoFigures), 48000);
+  // Clock distance wraps round midnight.
+  assert.equal(g.hoursApart(23, 1), 2);
+  assert.equal(g.hoursApart(6, 18), 12);
+  const s = computeStats(sampleTransactions(2025));
+  // Busiest month: the right answer is among the choices and really is the busiest.
+  const busy = g.busiestMonthQuiz(s);
+  assert.ok(busy.labels.length >= 2);
+  const perMonth = Array(12).fill(0);
+  for (const d of s.daily) perMonth[d.date.getMonth()] += d.count;
+  assert.equal(busy.top.count, Math.max(...perMonth));
+  assert.equal(busy.labels[busy.answer], busy.topLabel);
+  // Your #1: offered among others with fewer payments.
+  const top = g.topQuiz(s);
+  assert.equal(top.labels[top.answer], s.topByCount[0].name);
+  assert.equal(new Set(top.labels).size, top.labels.length);
+  // A tie for #1 means no quiz (there'd be two right answers).
+  assert.equal(
+    g.topQuiz({
+      topByCount: [
+        { name: 'A', count: 5 },
+        { name: 'B', count: 5 },
+      ],
+    }),
+    null
+  );
+  // Tiny statement: the slider can land exactly on the answer.
+  const html = g.guessHtml({ payments: 3 });
+  assert.match(html, /max="10"/);
+  assert.match(html, /step="1"/);
+});
+
+test('heatmap numbers match the squares on a statement longer than a year', async () => {
+  const g = await import('../src/wraps/upi/games.js');
+  const daily = [];
+  for (let i = 0; i < 800; i += 3) daily.push({ date: new Date(2024, 0, 1 + i), count: 1 });
+  const s = { from: daily[0].date, to: daily.at(-1).date, daily, busiestDay: daily[0] };
+  const w = g.heatmapWindow(s);
+  assert.ok(w.longer);
+  const lit = (g.heatmapHtml(s).match(/class="l[1-4]/g) || []).length;
+  assert.equal(lit, w.daily.length);
+});
+
+test('a statement inside one month gets no race card', async () => {
+  const one = sampleTransactions(2025).filter((t) => t.date.getMonth() === 5);
+  const cards = buildCards(computeStats(one));
+  assert.ok(!cards.some((c) => c.id === 'race'));
+});

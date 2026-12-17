@@ -6,6 +6,7 @@ import {
   scratchHtml,
   mountScratch,
   heatmapHtml,
+  heatmapWindow,
   longestStreak,
   clockHtml,
   hourLabel,
@@ -15,6 +16,18 @@ import {
   versusHtml,
   mountVersus,
   mountPour,
+  quizHtml,
+  mountQuiz,
+  decoy,
+  twoFigures,
+  busiestMonthQuiz,
+  topQuiz,
+  clockGuessHtml,
+  mountClock,
+  starsHtml,
+  mountStars,
+  mountBiggest,
+  mountReel,
 } from './games.js';
 
 const WHATSAPP = `<svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5a9.5 9.5 0 0 0-8.2 14.3L2.5 21.5l4.8-1.3A9.5 9.5 0 1 0 12 2.5Z" fill="#fff" stroke="#1a1033" stroke-width="1.6"/><path d="M8.6 7.6c.3-.6.6-.6.9-.6h.6c.2 0 .4 0 .6.5l.8 1.9c.1.3 0 .5-.1.7l-.6.7c-.1.2-.2.4 0 .6.6 1 1.6 2 2.7 2.6.2.1.4.1.6-.1l.7-.8c.2-.2.4-.3.7-.2l1.8.9c.3.1.4.3.4.5 0 .6-.3 1.4-1 1.8-.7.4-1.6.5-3.2-.1a10.6 10.6 0 0 1-5.2-5c-.6-1.4-.3-2.6.1-3.1Z" fill="#1a1033"/></svg>`;
@@ -69,29 +82,41 @@ export function buildCards(s, { guess, isSample } = {}) {
       <div class="deco" style="right:-30px;top:16%;font:400 380px/1 var(--display);color:#1a1033;opacity:.12">₹</div>
       <p class="kicker">Money out</p>
       ${scratchHtml(`<p class="big" data-count="${Math.round(s.spent)}" data-format="rupees">${e(rupees(s.spent))}</p>`)}
-      <p class="lead">That's ${e(rupeesFull(s.perDay))} a day, every day.</p>
+      <p class="lead after-scratch">That's ${e(rupeesFull(s.perDay))} a day, every day.</p>
       <p class="note">${e(month(s.topMonth))} was your biggest month. ${e(s.topWeekday)}s cost you the most.</p>`,
   });
 
-  const streak = longestStreak(s.daily);
+  // A statement longer than a year: the heatmap and its numbers cover the last 53 weeks.
+  const year = heatmapWindow(s);
+  const streak = longestStreak(year.daily);
+  const busy = busiestMonthQuiz(s);
   cards.push({
     id: 'heatmap',
+    mount: busy
+      ? (el) =>
+          mountQuiz(el, {
+            answer: busy.answer,
+            verdict: (right) =>
+              `${right ? 'Right.' : 'Nope.'} ${busy.topLabel} was your busiest month: ${plural(busy.top.count, 'payment')}.`,
+          })
+      : undefined,
     share: {
       kicker: 'My year in UPI',
-      big: `${num(s.activeDays)} days`,
+      big: `${num(year.daily.length)} days`,
       line: 'with at least one payment',
-      text: `I paid for something on ${plural(s.activeDays, 'day')} this year. Longest streak: ${plural(streak, 'day')} in a row.`,
+      text: `I paid for something on ${plural(year.daily.length, 'day')} in a year. Longest streak: ${plural(streak, 'day')} in a row.`,
     },
     aurora: ['#ff3d7f', '#4dc3ff', '#ffd23f'],
     bg: '#1a1033',
     fg: '#fff6e0',
     accent: '#ffd23f',
     html: `
-      <p class="kicker">Your year, day by day</p>
-      <p class="big" data-count="${s.activeDays}">${num(s.activeDays)}</p>
+      <p class="kicker">${year.longer ? 'Your last 12 months' : 'Your year, day by day'}</p>
+      <p class="big" data-count="${year.daily.length}">${num(year.daily.length)}</p>
       <p class="lead">days with at least one payment.</p>
       ${heatmapHtml(s)}
-      <p class="note">Longest streak: ${plural(streak, 'day')} in a row. The brightest square is ${e(day(s.busiestDay.date))}.</p>`,
+      ${busy ? quizHtml('Which month was your busiest?', busy.labels) : ''}
+      <p class="note">Longest streak: ${plural(streak, 'day')} in a row. The brightest square is ${e(day(year.busiest.date))}.</p>`,
   });
 
   if (s.hasTimes && s.peakHour != null) {
@@ -105,21 +130,36 @@ export function buildCards(s, { guess, isSample } = {}) {
         text: `My UPI peak hour: ${hourLabel(s.peakHour)}. That's when my wallet works hardest.`,
       },
       aurora: ['#ffd23f', '#ff3d7f', '#fff6e0'],
+      mount: (el) => mountClock(el, s),
       bg: '#4dc3ff',
       fg: '#1a1033',
       accent: '#ff3d7f',
       html: `
         <p class="kicker">Your money clock</p>
         ${clockHtml(s)}
-        <p class="lead">Most of your payments happen around ${hourLabel(s.peakHour)}.</p>
-        <p class="note">Quietest hour: ${hourLabel(quiet)}. Even your wallet sleeps.</p>`,
+        ${clockGuessHtml()}
+        <p class="lead after-guess" hidden>Most of your payments happen around ${hourLabel(s.peakHour)}.</p>
+        <p class="note after-guess" hidden>Quietest hour: ${hourLabel(quiet)}. Even your wallet sleeps.</p>`,
     });
   }
 
   if (s.topByCount.length) {
     const [first, ...rest] = s.topByCount;
+    const who = topQuiz(s);
     cards.push({
       id: 'top',
+      mount: who
+        ? (el) =>
+            mountQuiz(el, {
+              answer: who.answer,
+              verdict: (right) =>
+                right ? 'Called it. Obviously.' : `Nope. It's ${first.name}, ${plural(first.count, 'payment')}.`,
+              onAnswer: () => {
+                el.querySelector('.big.name').textContent = first.name;
+                el.querySelector('.rank')?.removeAttribute('hidden');
+              },
+            })
+        : undefined,
       // A shop or brand is named; a friend's name never leaves the phone.
       share:
         first.category !== 'other'
@@ -141,11 +181,12 @@ export function buildCards(s, { guess, isSample } = {}) {
       accent: '#ffd23f',
       html: `
         <p class="kicker">Your #1, no contest</p>
-        <p class="big name">${e(first.name)}</p>
+        <p class="big name" data-final="${e(first.name)}">${who ? '?' : e(first.name)}</p>
+        ${who ? quizHtml('Who do you pay the most?', who.labels) : ''}
         <p class="lead">${plural(first.count, 'payment')}. ${e(rupeesFull(first.amount))} in total.</p>
         ${
           rest.length
-            ? `<ol class="rank">${rest
+            ? `<ol class="rank"${who ? ' hidden' : ''}>${rest
                 .map((m, i) => `<li><span>${i + 2}</span><span>${e(m.name)}</span><span>${num(m.count)}×</span></li>`)
                 .join('')}</ol>`
             : ''
@@ -153,7 +194,7 @@ export function buildCards(s, { guess, isSample } = {}) {
     });
   }
 
-  if (s.race.series.length >= 3) {
+  if (s.race.series.length >= 3 && s.race.months.length >= 2) {
     const winner = s.race.series[0];
     const named = winner.category !== 'other';
     cards.push({
@@ -173,7 +214,7 @@ export function buildCards(s, { guess, isSample } = {}) {
       accent: '#ff3d7f',
       html: `
         <p class="kicker">The race for #1</p>
-        <p class="lead">Month by month, who got the most of your payments.</p>
+        <p class="lead">Month by month, who got the most of your payments. Tap the one you think wins.</p>
         ${raceHtml(s)}`,
     });
   }
@@ -235,8 +276,16 @@ export function buildCards(s, { guess, isSample } = {}) {
   }
 
   if (s.food.count >= 3) {
+    const fake = decoy(s.food.count);
     cards.push({
       id: 'food',
+      mount: (el, { countUp }) =>
+        mountQuiz(el, {
+          answer: s.food.count > fake ? 0 : 1,
+          verdict: (right) =>
+            right ? 'Right. You know your delivery app well.' : 'Wrong way. The delivery app knows you better.',
+          onAnswer: countUp,
+        }),
       share: {
         kicker: 'Delivery report',
         big: num(s.food.count),
@@ -249,7 +298,8 @@ export function buildCards(s, { guess, isSample } = {}) {
       accent: '#ffd23f',
       html: `
         <p class="kicker">Delivery report</p>
-        <p class="big" data-count="${s.food.count}">${num(s.food.count)}</p>
+        <p class="big held" data-count="${s.food.count}">?</p>
+        ${quizHtml(`More or less than ${num(fake)} food orders?`, ['More', 'Less'])}
         <p class="lead">food orders. ${
           s.food.count / s.days >= 1 / 7
             ? `That's about ${e(num(Math.max(1, (s.food.count / s.days) * 7)))} a week.`
@@ -269,6 +319,7 @@ export function buildCards(s, { guess, isSample } = {}) {
     }).join('');
     cards.push({
       id: 'late',
+      mount: (el, ctx) => mountStars(el, ctx),
       share: {
         kicker: 'After 11 pm',
         big: num(s.late.count),
@@ -283,14 +334,17 @@ export function buildCards(s, { guess, isSample } = {}) {
         <div class="deco stars" style="inset:0">${stars}</div>
         <div class="deco" style="right:16%;top:52%;width:110px;height:110px;border-radius:50%;box-shadow:-28px 12px 0 0 #ffd23f"></div>
         <p class="kicker">After 11 pm</p>
-        <p class="big" data-count="${s.late.count}">${num(s.late.count)}</p>
+        <p class="big held" data-count="${s.late.count}">?</p>
+        ${starsHtml()}
         <p class="lead">late-night payments.${s.late.top ? ` Mostly ${e(s.late.top)}.` : ''}</p>
         <p class="note">That's ${Math.max(1, Math.round(s.late.share * 100))}% of everything you paid for.</p>`,
     });
   }
 
+  const bigFake = decoy(s.biggest.amount, twoFigures);
   cards.push({
     id: 'big',
+    mount: (el) => mountBiggest(el, s.biggest.amount, bigFake),
     // Shared without the amount: the busiest day instead.
     share: {
       kicker: 'Busiest day',
@@ -304,7 +358,8 @@ export function buildCards(s, { guess, isSample } = {}) {
     accent: '#ff3d7f',
     html: `
       <p class="kicker">Biggest single payment</p>
-      <p class="big" style="font-size:clamp(54px,17vw,92px)">${e(rupees(s.biggest.amount))}</p>
+      <p class="big" style="font-size:clamp(54px,17vw,92px)">₹?</p>
+      ${quizHtml(`More or less than ${rupees(bigFake)}?`, ['More', 'Less'])}
       <p class="lead">to ${e(s.biggest.name === 'Other' ? 'someone' : s.biggest.name)} on ${e(day(s.biggest.date))}.</p>
       <div class="spacer" style="flex:0 0 12px"></div>
       <p class="kicker">Busiest day</p>
@@ -313,13 +368,15 @@ export function buildCards(s, { guess, isSample } = {}) {
 
   cards.push({
     id: 'persona',
+    mount: (el) => mountReel(el, slotNames(s.persona)),
     aurora: ['#ffd23f', '#00b386', '#ff3d7f'],
     bg: '#7b5cff',
     fg: '#fff6e0',
     accent: '#ff3d7f',
     html: `
       <p class="kicker">Your UPI personality</p>
-      <p class="big name sweep persona-name" data-final="${e(s.persona.name)}" data-slot="${e(slotNames(s.persona))}">${e(s.persona.name)}</p>
+      <p class="big name sweep persona-name" data-final="${e(s.persona.name)}">${e(s.persona.name)}</p>
+      <button class="btn btn-small reel-stop" data-interactive>Stop the reel</button>
       <p class="lead">${e(s.persona.line)}</p>${guessLine(guess, s.persona, isSample)}
       <div class="share-frame glow"><img class="share-preview" alt="Your shareable card" /><span class="shine"></span></div>
       <div class="share-actions">
@@ -348,10 +405,7 @@ export function guessLine(guess, persona, isSample) {
 
 // Names the slot machine spins through before landing on theirs.
 function slotNames(persona) {
-  return [...PERSONAS, DEFAULT_PERSONA]
-    .map((p) => p.name)
-    .filter((n) => n !== persona.name)
-    .join('|');
+  return [...PERSONAS, DEFAULT_PERSONA].map((p) => p.name).filter((n) => n !== persona.name);
 }
 
 // Lines on the loading screen once the statement is read: built from their data,

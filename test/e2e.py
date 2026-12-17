@@ -116,7 +116,7 @@ with sync_playwright() as p:
         ids = page.eval_on_selector_all(".card", "els => els.length")
         check(f"{f}: payments", pays == EXPECT_PAYMENTS, f"got {pays}")
         check(f"{f}: spent", abs(spent - EXPECT_SPENT) <= 1, f"got {spent}")
-        top = page.text_content('.card .big.name')
+        top = page.get_attribute('.card[data-id="top"] .big.name', "data-final") or ""
         check(f"{f}: top merchant", top.strip() == "Raghu Tea Stall", f"got {top!r}, {ids} cards")
 
     # 4) Sample story: walk every card and screenshot it.
@@ -238,6 +238,8 @@ with sync_playwright() as p:
         new MutationObserver(() => window.__slot.push(el.textContent)).observe(el, { childList: true, characterData: true, subtree: true });
     })()""")
     s2.evaluate("(() => { for (let k = 0; k < 30; k++) document.dispatchEvent(new KeyboardEvent('keydown', {key: 'ArrowRight'})); })()")
+    s2.wait_for_timeout(1200)
+    s2.click(".card.active .reel-stop")
     s2.wait_for_selector(".persona-name.landed", timeout=6000)
     spun = s2.evaluate("new Set(window.__slot).size")
     final = s2.evaluate("document.querySelector('.persona-name').textContent.trim()")
@@ -308,10 +310,11 @@ with sync_playwright() as p:
     check("heatmap: a square for every day", cells >= 365, f"{cells} squares")
     check("clock: card exists", goto_card("clock"))
     check("clock: 24 hours drawn", g.locator(".card.active .clock .h").count() == 24)
-    peak = g.text_content(".card.active .lead") or ""
+    peak = g.get_attribute(".card.active .clock", "aria-label") or ""
     check("clock: names the busiest hour", "am" in peak or "pm" in peak, peak)
     check("race: card exists", goto_card("race"))
     check("race: five lanes", g.locator(".card.active .race .lane").count() == 5)
+    g.locator(".card.active .race .lane").first.click()
     g.wait_for_selector(".card.active .race.done", timeout=8000)
     leader = (g.text_content(".card.active .race .lane.lead .who") or "").strip()
     check("race: the leader at the end is the #1", leader == "Raghu Tea Stall", leader)
@@ -337,6 +340,146 @@ with sync_playwright() as p:
     g.screenshot(path=str(SHOTS / "stage3-chai.png"))
     gc.close()
 
+    # 10) A mini game on every card.
+    mg = browser.new_context(viewport={"width": 390, "height": 844}, device_scale_factor=2, is_mobile=True, has_touch=True)
+    g = mg.new_page()
+    g.on("pageerror", lambda e: errors.append(str(e)))
+    g.goto(BASE)
+    g.click("#sample")
+    g.wait_for_selector(".card.active", timeout=15000)
+
+    def on(cid):
+        return g.get_attribute(".card.active", "data-id") == cid
+
+    def answer_quiz(cid, i=0):
+        g.locator(".card.active .quiz button").nth(i).click()
+        g.wait_for_selector(".card.active .quiz.answered", timeout=3000)
+        v = (g.text_content(".card.active .quiz-verdict") or "").strip()
+        check(f"{cid}: quiz answer revealed", len(v) > 5, v)
+        check(f"{cid}: still on the card after answering", on(cid))
+
+    # Every card in the story has something to play with.
+    ids = g.eval_on_selector_all(".card", "els => els.map(c => c.dataset.id)")
+    no_game = g.eval_on_selector_all(".card", "els => els.filter(c => !c.querySelector('[data-interactive]')).map(c => c.dataset.id)")
+    check("every card has a mini game", not no_game, f"no game on: {no_game}")
+
+    # Heatmap: which month was busiest?
+    goto_card("heatmap")
+    check("heatmap: asks which month was busiest", g.locator(".card.active .quiz button").count() >= 2)
+    answer_quiz("heatmap")
+
+    # Money clock: guess the hour first; the dial fills in after.
+    goto_card("clock")
+    check("clock: dial hidden until you guess", g.locator(".card.active .clock.waiting").count() == 1)
+    g.eval_on_selector(".card.active input.guess-input", "e => { e.value = 3; e.dispatchEvent(new Event('input', {bubbles: true})); }")
+    check("clock: slider shows the hour", "3 am" in (g.text_content(".card.active .guess-val") or ""))
+    g.click(".card.active .guess-lock")
+    g.wait_for_selector(".card.active .score", timeout=3000)
+    check("clock: says how far off the guess was", "off by" in (g.text_content(".card.active .score") or "").lower(), g.text_content(".card.active .score"))
+    check("clock: dial revealed", g.locator(".card.active .clock.waiting").count() == 0)
+
+    # Your #1: name hidden until you pick.
+    goto_card("top")
+    check("top: #1 hidden until you pick", (g.text_content(".card.active .big.name") or "").strip() == "?")
+    names = [t.strip() for t in g.locator(".card.active .quiz button").all_text_contents()]
+    check("top: offers the real #1 among the choices", any("Raghu Tea Stall" in n for n in names), str(names))
+    answer_quiz("top", next(i for i, n in enumerate(names) if "Raghu Tea Stall" in n))
+    check("top: right pick is called right", "right" in (g.get_attribute(".card.active .quiz", "class") or ""))
+    check("top: #1 revealed", (g.text_content(".card.active .big.name") or "").strip() == "Raghu Tea Stall")
+
+    # Race: back a lane, then it runs.
+    goto_card("race")
+    g.wait_for_timeout(900)
+    check("race: waits for your pick", g.locator(".card.active .race.running, .card.active .race.done").count() == 0)
+    g.locator(".card.active .race .lane").nth(1).click()
+    check("race: still on the card after picking", on("race"))
+    g.wait_for_selector(".card.active .race.done", timeout=8000)
+    rv = (g.text_content(".card.active .race-verdict") or "").strip()
+    check("race: tells you how your pick did", len(rv) > 5, rv)
+    check("race: your pick is marked", g.locator(".card.active .race .lane.picked").count() == 1)
+
+    # Food: more or less?
+    goto_card("food")
+    check("food: number hidden until you answer", g.locator(".card.active .big.held").count() == 1)
+    answer_quiz("food")
+    g.wait_for_timeout(1500)
+    check("food: number revealed", g.locator(".card.active .big.held").count() == 0)
+
+    # Late night: catch the stars.
+    goto_card("late")
+    check("late: number hidden until the stars are caught", g.locator(".card.active .big.held").count() == 1)
+    stars = g.locator(".card.active .catch-star")
+    check("late: five stars to catch", stars.count() == 5, str(stars.count()))
+    for k in range(stars.count()):
+        stars.nth(k).click()
+    g.wait_for_timeout(1500)
+    check("late: number revealed after catching them all", g.locator(".card.active .big.held").count() == 0)
+    check("late: still on the card after catching", on("late"))
+
+    # Biggest payment: more or less than a decoy amount.
+    goto_card("big")
+    check("big: amount hidden until you answer", "?" in (g.text_content(".card.active .big") or ""))
+    answer_quiz("big")
+    check("big: amount revealed", "₹" in (g.text_content(".card.active .big") or "") and "?" not in (g.text_content(".card.active .big") or ""))
+
+    # Personality: the reel keeps spinning until you stop it.
+    goto_card("persona")
+    g.wait_for_timeout(1500)
+    check("persona: reel still spinning, waiting for you", g.locator(".card.active .persona-name.landed").count() == 0)
+    g.click(".card.active .reel-stop")
+    g.wait_for_selector(".card.active .persona-name.landed", timeout=5000)
+    check("persona: lands on your personality", g.text_content(".card.active .persona-name").strip() == g.get_attribute(".card.active .persona-name", "data-final"))
+    check("persona: still on the card after stopping", on("persona"))
+    mg.close()
+
+    # 11) What the Stage 3 review found.
+    fx = browser.new_context(viewport={"width": 390, "height": 844})
+    g = fx.new_page()
+    g.goto(BASE)
+    g.click("#sample")
+    g.wait_for_selector(".card.active", timeout=15000)
+    g.focus(".card.active .guess-lock")
+    g.keyboard.press("Space")
+    g.wait_for_timeout(400)
+    check("Space on a game button presses it, doesn't skip the card", on("intro") and g.locator(".card.active .score").count() == 1)
+    g.keyboard.press("Tab")
+    g.keyboard.press("Tab")
+    g.keyboard.press("Tab")
+    off = g.evaluate("!!document.activeElement.closest('.card:not(.active)')")
+    check("Tab never lands on a hidden card", not off)
+    g.keyboard.press("Escape")
+    g.wait_for_selector("#sample", timeout=3000)
+    fx.close()
+
+    # Cards that don't fit on a short screen scroll; every game control can be
+    # reached and Share/WhatsApp never sit on top of the card's words.
+    for (w, h, name) in [(844, 390, "landscape"), (320, 568, "iPhone SE")]:
+        sc2 = browser.new_context(viewport={"width": w, "height": h}, is_mobile=True, has_touch=True)
+        g = sc2.new_page()
+        g.goto(BASE)
+        g.click("#sample")
+        g.wait_for_selector(".card.active", timeout=15000)
+        n2 = g.eval_on_selector_all(".card", "els => els.length")
+        bad = []
+        for i in range(n2):
+            g.wait_for_timeout(900)
+            r = g.evaluate("""() => { const c = document.querySelector('.card.active');
+                c.scrollTop = c.scrollHeight; const cr = c.getBoundingClientRect(); const out = [];
+                for (const b of c.querySelectorAll('[data-interactive] button, [data-interactive] input, button[data-interactive], .card-shares a')) {
+                  b.scrollIntoView({block: 'nearest'});
+                  const r = b.getBoundingClientRect(); if (!r.height) continue;
+                  if (r.bottom > cr.bottom + 1 || r.top < cr.top - 1) out.push('unreachable ' + (b.className || b.tagName)); }
+                const sh = c.querySelector('.card-shares');
+                if (sh) { const s = sh.getBoundingClientRect();
+                  for (const t of c.querySelectorAll('p, .quiz, .race, .heat-wrap, .cups')) { const q = t.getBoundingClientRect();
+                    if (q.height && q.left < s.right && q.right > s.left && q.top < s.bottom && q.bottom > s.top) out.push('covered ' + t.className); } }
+                return out.map(x => c.dataset.id + ': ' + x); }""")
+            bad += r
+            if i < n2 - 1:
+                g.keyboard.press("ArrowRight")
+        check(f"{name}: every game reachable, nothing covered", not bad, "; ".join(bad[:6]))
+        sc2.close()
+
     # Reduced motion: games still work, no waiting on animations.
     rm = browser.new_context(viewport={"width": 390, "height": 844}, reduced_motion="reduce")
     r3 = rm.new_page()
@@ -347,7 +490,14 @@ with sync_playwright() as p:
         if (document.querySelector('.card.active').dataset.id === 'race') return;
         document.dispatchEvent(new KeyboardEvent('keydown', {key: 'ArrowRight'})); } }""")
     r3.wait_for_timeout(300)
+    r3.locator(".card.active .race .lane").first.click()
+    r3.wait_for_timeout(300)
     check("reduced motion: race shows the final standings at once", r3.locator(".card.active .race.done").count() == 1)
+    r3.evaluate("""() => { for (let k = 0; k < 30; k++) {
+        if (document.querySelector('.card.active').dataset.id === 'chai') return;
+        document.dispatchEvent(new KeyboardEvent('keydown', {key: 'ArrowRight'})); } }""")
+    r3.wait_for_timeout(300)
+    check("reduced motion: cups full and no dead pour button", r3.locator(".card.active .pour").count() == 0 and r3.locator(".card.active .cups svg.full").count() > 3)
     rm.close()
 
     # Allowed: the page-view pixel (fixed URL, no data). The leak test above is checked separately.

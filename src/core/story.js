@@ -15,15 +15,14 @@
 // Card HTML can use: .kicker .big .lead .note, [data-count] (+ data-format),
 // .share-frame > img.share-preview, buttons with data-act="share|save|restart",
 // and a link with data-whatsapp (pointed at WhatsApp with shareText).
-// A card with `share` gets its own "Share this" button; fx: 'rain' drops money;
-// an element with data-slot="a|b|c" and data-final spins like a slot machine.
+// A card with `share` gets its own "Share this" button; fx: 'rain' drops money.
 // Games: anything inside [data-interactive] takes taps and swipes for itself, and
 // a card's mount(el, { countUp }) runs the first time it's shown. A count-up on
 // an element with class "held" waits until the card calls countUp().
 
 import { num } from './format.js';
 import { app, CLOSE, AURORA, reduced, replay, revealText, showToast, clearScreenTimers } from './ui.js';
-import { moneyRain, confetti, clearFx, sfx, buzz, spin, setSound, isSoundOn } from './fx.js';
+import { moneyRain, clearFx, sfx, buzz, setSound, isSoundOn } from './fx.js';
 
 const SPEAKER = `<svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9h4l5-4v14l-5-4H4z" fill="currentColor"/><path class="waves" d="M16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round"/><path class="mute" d="M16 9l6 6M22 9l-6 6" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>`;
 
@@ -47,7 +46,7 @@ export function playStory(opts) {
       </div>
     </div>`;
 
-  story = { opts, index: -1, count: cards.length, shareBlob: null, shareUrl: null, revealed: false };
+  story = { opts, index: -1, count: cards.length, shareBlob: null, shareUrl: null };
   const stage = app.querySelector('.stage');
 
   // Tap: left third goes back, the rest goes forward. Swipe works too.
@@ -105,10 +104,11 @@ export function playStory(opts) {
 
 document.addEventListener('keydown', (ev) => {
   if (!story) return;
+  if (ev.key === 'Escape') return exit();
   if (ev.target.closest?.('input')) return; // arrow keys move a slider, not the story
+  if (ev.key === ' ' && ev.target.closest?.('button, a')) return; // Space presses the button
   if (ev.key === 'ArrowRight' || ev.key === ' ') go(story.index + 1);
   if (ev.key === 'ArrowLeft') go(story.index - 1);
-  if (ev.key === 'Escape') exit();
 });
 
 function go(i) {
@@ -119,6 +119,7 @@ function go(i) {
   cards.forEach((c, k) => {
     const on = k === i;
     c.setAttribute('aria-hidden', on ? 'false' : 'true');
+    c.inert = !on;
     c.classList.toggle('active', on);
     c.classList.toggle('leaving-back', !on && back);
   });
@@ -134,7 +135,7 @@ function go(i) {
     c.mount(cards[i], { countUp: () => countUp(cards[i], true) });
   }
   countUp(cards[i]);
-  celebrate(cards[i], i);
+  celebrate(i);
 }
 
 // "Share" (the card as an image) and "WhatsApp" (a line of text and the link:
@@ -148,7 +149,7 @@ function cardShares(spec, opts) {
 }
 
 // Sound, buzz and falling things for the card that just arrived.
-function celebrate(card, i) {
+function celebrate(i) {
   const stage = app.querySelector('.stage');
   clearFx(stage);
   sfx('card');
@@ -157,15 +158,6 @@ function celebrate(card, i) {
   if (c.fx === 'rain') {
     moneyRain(stage);
     sfx('coins');
-  }
-  const slot = card.querySelector('[data-slot]');
-  if (slot && !story.revealed) {
-    story.revealed = true;
-    spin(slot, slot.dataset.slot.split('|'), () => {
-      confetti(stage);
-      sfx('tada');
-      buzz([30, 40, 70]);
-    });
   }
 }
 
