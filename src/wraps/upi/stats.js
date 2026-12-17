@@ -62,9 +62,10 @@ export function computeStats(txns) {
   const perDay = new Map();
   for (const t of out) {
     const k = dayKey(t.date);
-    const d = perDay.get(k) || { date: t.date, count: 0, amount: 0 };
+    const d = perDay.get(k) || { date: t.date, count: 0, amount: 0, places: new Map() };
     d.count++;
     d.amount += t.amount;
+    d.places.set(t.name, (d.places.get(t.name) || 0) + 1);
     perDay.set(k, d);
   }
   const busiestDay = [...perDay.values()].sort((a, b) => b.count - a.count || b.amount - a.amount)[0];
@@ -82,8 +83,14 @@ export function computeStats(txns) {
   const [ty, tm] = topMonthKey.split('-').map(Number);
   const topMonth = new Date(ty, tm, 1);
 
-  // Every day with a payment, for the heatmap.
-  const daily = [...perDay.values()].map((d) => ({ date: d.date, count: d.count }));
+  // Every day with a payment, for the heatmap (tap a day to see where it went).
+  const daily = [...perDay.values()].map((d) => ({
+    date: d.date,
+    count: d.count,
+    places: [...d.places]
+      .map(([name, count]) => ({ name, count }))
+      .sort((a, b) => b.count - a.count || a.name.localeCompare(b.name)),
+  }));
 
   // Payments by hour of day, for the money clock.
   const byHour = Array(24).fill(0);

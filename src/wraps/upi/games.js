@@ -1,8 +1,16 @@
 // Stage 3: small games and charts inside the UPI story. Each game is HTML for
 // the card (wrapped in [data-interactive] so taps don't skip the card) plus a
 // mount(el) that wires it up the first time the card is shown.
-import { num, plural, month, rupees, escapeHtml as e } from '../../core/format.js';
+import { num, plural, month, day, rupees, escapeHtml as e } from '../../core/format.js';
 import { sfx, buzz, reduced, spin, confetti } from '../../core/fx.js';
+
+// Show something that waited for an answer, at once: its arrival animation
+// was timed from when the card opened, which may be seconds ago.
+export function unhide(el) {
+  if (!el) return;
+  el.hidden = false;
+  el.style.setProperty('--d', '0s');
+}
 
 // --- Guess first: a slider before the real number, then a self-awareness score.
 
@@ -39,6 +47,7 @@ export function mountGuess(el, s, { countUp }) {
   box.querySelector('.guess-lock').addEventListener('click', () => {
     const guess = +input.value;
     const score = selfAwareness(guess, s.payments);
+    addScore(el, score);
     const p = document.createElement('p');
     p.className = 'score';
     p.textContent = `You guessed ${num(guess)}. Self-awareness: ${score}%. ${quip(score)}`;
@@ -172,16 +181,45 @@ export function heatmapHtml(s) {
     if (d < from || d > s.to) cells.push('<i class="out"></i>');
     else {
       const level = c ? Math.min(4, 1 + Math.floor((c / max) * 4)) : 0;
-      cells.push(`<i class="l${level}${k === top ? ' top' : ''}" style="--w:${Math.floor(n / 7) * 12}"></i>`);
+      cells.push(
+        `<i class="l${level}${k === top ? ' top' : ''}" data-day="${k}" style="--w:${Math.floor(n / 7) * 12}"></i>`
+      );
     }
     n++;
   }
   // Two half-years, one above the other, so the squares stay big enough to see.
   const half = 27 * 7;
-  return `<div class="heat-wrap" role="img" aria-label="${num(daily.length)} days with payments">
+  return `<div class="heat-wrap" data-interactive role="img" aria-label="${num(daily.length)} days with payments">
       <div class="heat" style="--weeks:27">${cells.slice(0, half).join('')}</div>
       <div class="heat" style="--weeks:${Math.ceil((n - half) / 7)}">${cells.slice(half).join('')}</div>
-    </div>`;
+    </div>
+    <p class="heat-day" aria-live="polite">Tap any square to see that day.</p>`;
+}
+
+// Tap a square: that day's payments and where they went (on screen only, never shared).
+export function mountHeatmap(card, s) {
+  const days = new Map(heatmapWindow(s).daily.map((d) => [dayKey(d.date), d]));
+  const out = card.querySelector('.heat-day');
+  card.querySelector('.heat-wrap').addEventListener('click', (ev) => {
+    const cell = ev.target.closest('i[data-day]');
+    if (!cell) return;
+    card.querySelectorAll('.heat i.picked').forEach((c) => c.classList.remove('picked'));
+    cell.classList.add('picked');
+    const [y, m, dd] = cell.dataset.day.split('-').map(Number);
+    const d = days.get(cell.dataset.day);
+    const when = day(new Date(y, m, dd));
+    if (!d) {
+      out.textContent = `${when}: no payments. A rare day off.`;
+      return;
+    }
+    const where = d.places
+      .slice(0, 3)
+      .map((p) => (p.count > 1 ? `${p.name} ×${p.count}` : p.name))
+      .join(', ');
+    const more = d.places.length > 3 ? ` and ${plural(d.places.length - 3, 'more place')}` : '';
+    out.textContent = `${when}: ${plural(d.count, 'payment')}. ${where}${more}.`;
+    sfx('card');
+  });
 }
 
 // --- Money clock: payments by hour, round a 24-hour dial.
@@ -212,6 +250,7 @@ export function clockHtml(s) {
 export function raceHtml(s) {
   return `<div class="race" style="--n:${s.race.series.length}" data-interactive>
       <p class="race-month">Pick a winner</p>
+      <p class="race-callout" aria-live="polite"></p>
       ${s.race.series
         .map(
           (r, i) =>
@@ -220,6 +259,31 @@ export function raceHtml(s) {
         .join('')}
     </div>
     <p class="race-verdict" aria-live="polite"></p>`;
+}
+
+// Overtakes, month by month: someone passes someone who was ahead of them.
+// One per month, the one highest up the table.
+export function overtakes(race) {
+  const rankAt = (k) => {
+    const order = race.series
+      .map((r, i) => i)
+      .sort((a, b) => race.series[b].counts[k] - race.series[a].counts[k] || a - b);
+    return order.reduce((m, i, rank) => m.set(i, rank), new Map());
+  };
+  const out = [];
+  for (let k = 1; k < race.months.length; k++) {
+    const before = rankAt(k - 1);
+    const now = rankAt(k);
+    let best = null;
+    race.series.forEach((r, i) =>
+      race.series.forEach((q, j) => {
+        const passed = before.get(i) > before.get(j) && now.get(i) < now.get(j) && r.counts[k] > q.counts[k];
+        if (passed && (!best || now.get(i) < best.place)) best = { k, who: r.name, over: q.name, place: now.get(i) };
+      })
+    );
+    if (best) out.push(best);
+  }
+  return out;
 }
 
 const ordinal = (n) => `${n}${['th', 'st', 'nd', 'rd'][n % 100 > 10 && n % 100 < 14 ? 0 : n % 10] || 'th'}`;
@@ -241,12 +305,15 @@ export function mountRace(card, s) {
     });
     race.querySelector('.race-month').textContent = month(s.race.months[k]);
   };
+  const calls = new Map(overtakes(s.race).map((o) => [o.k, o]));
+  const callout = race.querySelector('.race-callout');
   const last = s.race.months.length - 1;
   const finish = (pick) => {
     show(last);
     race.classList.remove('running');
     race.classList.add('done');
     const rank = order.findIndex((o) => o.i === pick);
+    addScore(card, rank === 0 ? 100 : 0);
     card.querySelector('.race-verdict').textContent =
       rank === 0 ? 'Your pick won. Called it.' : `Your pick came ${ordinal(rank + 1)}. Never bet on a race.`;
     sfx(rank === 0 ? 'tada' : 'card');
@@ -267,6 +334,11 @@ export function mountRace(card, s) {
       k++;
       show(k);
       sfx('spin');
+      const c = calls.get(k);
+      if (c) {
+        callout.textContent = `${c.who} overtakes ${c.over}!`;
+        buzz(15);
+      }
       setTimeout(tick, 330);
     };
     setTimeout(tick, 400);
@@ -277,11 +349,12 @@ export function mountRace(card, s) {
 // --- This or that: which got more of your payments?
 
 export function versusPair(s) {
+  // [label, payments, money]
   const options = [
-    ['Chai & tiny payments', s.chai.count],
-    ['Food delivery', s.food.count],
-    ['Quick commerce', s.quick.count],
-    ['Cabs, autos & metro', s.travel.count],
+    ['Chai & tiny payments', s.chai.count, s.chai.amount],
+    ['Food delivery', s.food.count, s.food.amount],
+    ['Quick commerce', s.quick.count, s.quick.amount],
+    ['Cabs, autos & metro', s.travel.count, s.travel.amount],
   ]
     .filter(([, n]) => n >= 3)
     .sort((a, b) => b[1] - a[1]);
@@ -294,7 +367,8 @@ export function versusHtml(pair) {
   return `<div class="vs" data-interactive>
       ${pair.map(([label], i) => `<button data-pick="${i}"><span>${e(label)}</span><b></b></button>`).join('<span class="vs-or">or</span>')}
     </div>
-    <p class="vs-verdict" aria-live="polite"></p>`;
+    <p class="vs-verdict" aria-live="polite"></p>
+    ${pair[0][2] !== pair[1][2] ? quizHtml('Round two: which cost you more money?', [pair[0][0], pair[1][0]], { hidden: true }) : ''}`;
 }
 
 export function mountVersus(card, pair) {
@@ -316,39 +390,60 @@ export function mountVersus(card, pair) {
           : `Nope. ${pair[win][0]} won, ${num(pair[win][1])} to ${num(pair[1 - win][1])}.`;
       sfx(pick === win ? 'tada' : 'card');
       buzz(pick === win ? [20, 40, 20] : 60);
+      addScore(card, pick === win ? 100 : 0);
+      unhide(card.querySelector('.quiz'));
     })
   );
+  // Round two: by money. Amounts show on screen only; the share stays on counts.
+  if (card.querySelector('.quiz')) {
+    const rich = pair[0][2] > pair[1][2] ? 0 : 1;
+    mountQuiz(card, {
+      answer: rich,
+      verdict: (right) =>
+        `${right ? 'Right.' : 'Nope.'} ${pair[rich][0]}: ${rupees(pair[rich][2])}. ${pair[1 - rich][0]}: ${rupees(pair[1 - rich][2])}.`,
+    });
+  }
 }
 
-// --- Chai pour: hold the button and the cups fill one by one.
+// --- Chai pour: tap or hold, the cups fill one by one and the count ticks up.
 
-export function mountPour(card) {
+export function mountPour(card, { countUp }) {
   const cups = [...card.querySelectorAll('.cups svg')];
   const btn = card.querySelector('.pour');
+  const big = card.querySelector('.big');
+  const total = +big.dataset.count;
+  const tickUp = () => {
+    big.textContent = k >= cups.length ? num(total) : num(Math.round((k / cups.length) * total));
+  };
+  let k = 0;
   if (reduced()) {
     cups.forEach((c) => c.classList.add('full'));
     btn.remove();
+    countUp();
     return;
   }
-  let k = 0;
   let timer = null;
   const stop = () => {
     clearInterval(timer);
     timer = null;
   };
+  const pourOne = () => {
+    cups[k++].classList.add('full');
+    tickUp();
+    sfx('spin');
+    if (k % 5 === 0) buzz(6);
+    if (k >= cups.length) {
+      stop();
+      btn.textContent = 'All poured. Cheers.';
+      btn.disabled = true;
+      big.classList.remove('held');
+    }
+  };
   const start = (ev) => {
     ev.preventDefault();
     if (timer || k >= cups.length) return;
-    timer = setInterval(() => {
-      cups[k++].classList.add('full');
-      sfx('spin');
-      if (k % 5 === 0) buzz(6);
-      if (k >= cups.length) {
-        stop();
-        btn.textContent = 'All poured. Cheers.';
-        btn.disabled = true;
-      }
-    }, 40);
+    pourOne();
+    timer = setInterval(() => k < cups.length && pourOne(), 60);
   };
   btn.addEventListener('pointerdown', start);
   btn.addEventListener('pointerup', stop);
@@ -358,15 +453,14 @@ export function mountPour(card) {
   // Keyboard: Enter or Space pours the lot.
   btn.addEventListener('click', (ev) => {
     if (ev.detail !== 0) return;
-    while (k < cups.length) cups[k++].classList.add('full');
-    btn.disabled = true;
+    while (k < cups.length) pourOne();
   });
 }
 
 // --- Quick questions: pick an answer, then see if you were right.
 
-export function quizHtml(question, labels) {
-  return `<div class="quiz" data-interactive>
+export function quizHtml(question, labels, { hidden = false } = {}) {
+  return `<div class="quiz" data-interactive${hidden ? ' hidden' : ''}>
       <p class="quiz-q">${e(question)}</p>
       <div class="quiz-opts">${labels.map((l) => `<button>${e(l)}</button>`).join('')}</div>
       <p class="quiz-verdict" aria-live="polite"></p>
@@ -386,6 +480,7 @@ export function mountQuiz(card, { answer, verdict, onAnswer }) {
         x.classList.toggle('picked', i === pick);
       });
       box.querySelector('.quiz-verdict').textContent = verdict(right);
+      addScore(card, right ? 100 : 0);
       sfx(right ? 'tada' : 'card');
       buzz(right ? [20, 40, 20] : 60);
       onAnswer?.(right);
@@ -458,6 +553,7 @@ export function mountClock(card, s) {
   box.querySelector('.guess-lock').addEventListener('click', () => {
     const g = +input.value;
     const d = hoursApart(g, s.peakHour);
+    addScore(card, Math.round(100 - (d / 12) * 100));
     const p = document.createElement('p');
     p.className = 'score';
     p.textContent =
@@ -466,7 +562,7 @@ export function mountClock(card, s) {
         : `You guessed ${hourLabel(g)}. Off by ${plural(d, 'hour')}. ${d <= 2 ? 'Close.' : 'Your wallet keeps its own hours.'}`;
     box.replaceWith(p);
     card.querySelector('.clock').classList.remove('waiting');
-    card.querySelectorAll('.after-guess').forEach((x) => (x.hidden = false));
+    card.querySelectorAll('.after-guess').forEach(unhide);
     sfx(d <= 2 ? 'tada' : 'card');
     buzz(20);
   });
@@ -537,6 +633,7 @@ export function mountReel(card, names) {
   };
   if (reduced()) {
     btn.remove();
+    showTally(card);
     spin(el, names, land);
     return;
   }
@@ -551,6 +648,7 @@ export function mountReel(card, names) {
     clearTimeout(auto);
     btn.remove();
     card.classList.remove('reeling');
+    showTally(card);
     if (card.isConnected) spin(el, names, land);
   };
   const loop = setInterval(() => {
@@ -561,4 +659,61 @@ export function mountReel(card, names) {
   // Nobody gets stuck: it stops by itself after a few seconds.
   const auto = setTimeout(stop, 6000);
   btn.addEventListener('click', stop);
+}
+
+// --- Self-awareness across every game: each card keeps the scores it earned
+// (0–100), and the personality card adds them up at the end.
+
+export function addScore(card, n) {
+  card.dataset.scores = `${card.dataset.scores || ''} ${n}`.trim();
+}
+
+export function totalScore(scores) {
+  return scores.length ? Math.round(scores.reduce((a, b) => a + b, 0) / scores.length) : null;
+}
+
+function showTally(card) {
+  const scores = [...(card.closest('.stage')?.querySelectorAll('.card[data-scores]') || [])].flatMap((c) =>
+    c.dataset.scores.split(' ').map(Number)
+  );
+  const total = totalScore(scores);
+  const el = card.querySelector('.tally');
+  if (total === null || !el) return;
+  el.textContent = `Self-awareness across ${plural(scores.length, 'game')}: ${total}%. ${quip(total)}`;
+  unhide(el);
+}
+
+// --- Your #1: after naming them, guess how many times you paid them.
+
+export function countGuessHtml(name, count, { hidden = false } = {}) {
+  const max = Math.max(10, Math.ceil((count * 3) / 10) * 10);
+  const step = max >= 300 ? 5 : 1;
+  const start = Math.round(max / 2 / step) * step;
+  return `<div class="guess count-guess" data-interactive${hidden ? ' hidden' : ''}>
+      <label class="guess-q" for="count-input">How many times did you pay ${e(name)}?</label>
+      <output class="guess-val" for="count-input">${num(start)}</output>
+      <input id="count-input" class="guess-input" type="range" min="0" max="${max}" step="${step}" value="${start}" />
+      <button class="btn btn-small guess-lock">Lock it in</button>
+    </div>`;
+}
+
+export function mountCountGuess(card, count) {
+  const box = card.querySelector('.count-guess');
+  const input = box.querySelector('.guess-input');
+  const out = box.querySelector('.guess-val');
+  input.addEventListener('input', () => {
+    out.textContent = num(+input.value);
+  });
+  box.querySelector('.guess-lock').addEventListener('click', () => {
+    const guess = +input.value;
+    const score = selfAwareness(guess, count);
+    addScore(card, score);
+    const p = document.createElement('p');
+    p.className = 'score';
+    p.textContent = `You guessed ${num(guess)}. It was ${num(count)}. Self-awareness: ${score}%.`;
+    box.replaceWith(p);
+    card.querySelectorAll('[data-after-count]').forEach(unhide);
+    sfx(score >= 60 ? 'tada' : 'card');
+    buzz(20);
+  });
 }

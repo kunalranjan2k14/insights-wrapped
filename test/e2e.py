@@ -272,9 +272,10 @@ with sync_playwright() as p:
     g.wait_for_selector(".card.active", timeout=15000)
 
     def goto_card(cid):
-        g.evaluate("""(cid) => { for (let k = 0; k < 30; k++) {
-            if (document.querySelector('.card.active').dataset.id === cid) return;
-            document.dispatchEvent(new KeyboardEvent('keydown', {key: 'ArrowRight'})); } }""", cid)
+        g.evaluate("""(cid) => { const ids = [...document.querySelectorAll('.card')].map(c => c.dataset.id);
+            for (let k = 0; k < 30; k++) { const now = ids.indexOf(document.querySelector('.card.active').dataset.id);
+              const want = ids.indexOf(cid); if (now === want || want < 0) return;
+              document.dispatchEvent(new KeyboardEvent('keydown', {key: want > now ? 'ArrowRight' : 'ArrowLeft'})); } }""", cid)
         g.wait_for_timeout(500)
         return g.get_attribute(".card.active", "data-id") == cid
 
@@ -386,17 +387,27 @@ with sync_playwright() as p:
     answer_quiz("top", next(i for i, n in enumerate(names) if "Raghu Tea Stall" in n))
     check("top: right pick is called right", "right" in (g.get_attribute(".card.active .quiz", "class") or ""))
     check("top: #1 revealed", (g.text_content(".card.active .big.name") or "").strip() == "Raghu Tea Stall")
+    check("top: then asks how many times you paid them", "Raghu Tea Stall" in (g.text_content(".card.active .guess-q") or ""))
+    check("top: other places stay hidden until you guess", g.locator(".card.active .rank:not([hidden])").count() == 0)
+    g.click(".card.active .guess-lock")
+    g.wait_for_selector(".card.active .score", timeout=3000)
+    check("top: count guess scored", "%" in (g.text_content(".card.active .score") or ""))
+    check("top: other places revealed", g.locator(".card.active .rank:not([hidden])").count() == 1)
 
     # Race: back a lane, then it runs.
     goto_card("race")
     g.wait_for_timeout(900)
     check("race: waits for your pick", g.locator(".card.active .race.running, .card.active .race.done").count() == 0)
+    g.evaluate("""() => { window.__callouts = []; const el = document.querySelector('.card.active .race-callout');
+        new MutationObserver(() => window.__callouts.push(el.textContent)).observe(el, {childList: true, characterData: true, subtree: true}); }""")
     g.locator(".card.active .race .lane").nth(1).click()
     check("race: still on the card after picking", on("race"))
     g.wait_for_selector(".card.active .race.done", timeout=8000)
     rv = (g.text_content(".card.active .race-verdict") or "").strip()
     check("race: tells you how your pick did", len(rv) > 5, rv)
     check("race: your pick is marked", g.locator(".card.active .race .lane.picked").count() == 1)
+    calls = g.evaluate("window.__callouts")
+    check("race: calls out when the lead changes", any("overtakes" in c for c in calls), str(calls[:3]))
 
     # Food: more or less?
     goto_card("food")
@@ -422,6 +433,37 @@ with sync_playwright() as p:
     answer_quiz("big")
     check("big: amount revealed", "₹" in (g.text_content(".card.active .big") or "") and "?" not in (g.text_content(".card.active .big") or ""))
 
+    # Stage 3 extras.
+    goto_card("heatmap")
+    cell = g.locator(".card.active .heat i.l3, .card.active .heat i.l4").first
+    cell.click()
+    hd = (g.text_content(".card.active .heat-day") or "").strip()
+    check("heatmap: tapping a day says what you paid for", "payment" in hd and len(hd) > 15, hd)
+    check("heatmap: still on the card after tapping a day", on("heatmap"))
+
+    goto_card("versus")
+    g.locator(".card.active .vs button").first.click()
+    g.wait_for_timeout(300)
+    check("versus: a money round follows", g.locator(".card.active .quiz:not([hidden]) button").count() == 2)
+    answer_quiz("versus")
+    check("versus: money round shows the amounts", "₹" in (g.text_content(".card.active .quiz-verdict") or ""))
+
+    goto_card("chai")
+    check("chai: counter starts at zero", (g.text_content(".card.active .big") or "").strip() == "0")
+    pb = g.locator(".card.active .pour").bounding_box()
+    g.mouse.move(pb["x"] + pb["width"] / 2, pb["y"] + pb["height"] / 2)
+    g.mouse.down()
+    g.wait_for_timeout(500)
+    g.mouse.up()
+    mid = int((g.text_content(".card.active .big") or "0").replace(",", ""))
+    total = int(g.get_attribute(".card.active .big", "data-count"))
+    check("chai: counter ticks up as cups fill", 0 < mid <= total, f"{mid} of {total}")
+    g.mouse.down()
+    g.wait_for_timeout(2500)
+    g.mouse.up()
+    end = int((g.text_content(".card.active .big") or "0").replace(",", ""))
+    check("chai: counter ends on the real count", end == total, f"{end} vs {total}")
+
     # Personality: the reel keeps spinning until you stop it.
     goto_card("persona")
     g.wait_for_timeout(1500)
@@ -430,6 +472,8 @@ with sync_playwright() as p:
     g.wait_for_selector(".card.active .persona-name.landed", timeout=5000)
     check("persona: lands on your personality", g.text_content(".card.active .persona-name").strip() == g.get_attribute(".card.active .persona-name", "data-final"))
     check("persona: still on the card after stopping", on("persona"))
+    tally = (g.text_content(".card.active .tally") or "").strip()
+    check("persona: total self-awareness across your games", "%" in tally and "games" in tally, tally)
     mg.close()
 
     # 11) What the Stage 3 review found.

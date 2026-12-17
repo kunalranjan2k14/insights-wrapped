@@ -28,6 +28,10 @@ import {
   mountStars,
   mountBiggest,
   mountReel,
+  mountHeatmap,
+  countGuessHtml,
+  mountCountGuess,
+  unhide,
 } from './games.js';
 
 const WHATSAPP = `<svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5a9.5 9.5 0 0 0-8.2 14.3L2.5 21.5l4.8-1.3A9.5 9.5 0 1 0 12 2.5Z" fill="#fff" stroke="#1a1033" stroke-width="1.6"/><path d="M8.6 7.6c.3-.6.6-.6.9-.6h.6c.2 0 .4 0 .6.5l.8 1.9c.1.3 0 .5-.1.7l-.6.7c-.1.2-.2.4 0 .6.6 1 1.6 2 2.7 2.6.2.1.4.1.6-.1l.7-.8c.2-.2.4-.3.7-.2l1.8.9c.3.1.4.3.4.5 0 .6-.3 1.4-1 1.8-.7.4-1.6.5-3.2-.1a10.6 10.6 0 0 1-5.2-5c-.6-1.4-.3-2.6.1-3.1Z" fill="#1a1033"/></svg>`;
@@ -92,14 +96,15 @@ export function buildCards(s, { guess, isSample } = {}) {
   const busy = busiestMonthQuiz(s);
   cards.push({
     id: 'heatmap',
-    mount: busy
-      ? (el) =>
-          mountQuiz(el, {
-            answer: busy.answer,
-            verdict: (right) =>
-              `${right ? 'Right.' : 'Nope.'} ${busy.topLabel} was your busiest month: ${plural(busy.top.count, 'payment')}.`,
-          })
-      : undefined,
+    mount: (el) => {
+      mountHeatmap(el, s);
+      if (busy)
+        mountQuiz(el, {
+          answer: busy.answer,
+          verdict: (right) =>
+            `${right ? 'Right.' : 'Nope.'} ${busy.topLabel} was your busiest month: ${plural(busy.top.count, 'payment')}.`,
+        });
+    },
     share: {
       kicker: 'My year in UPI',
       big: `${num(year.daily.length)} days`,
@@ -148,18 +153,18 @@ export function buildCards(s, { guess, isSample } = {}) {
     const who = topQuiz(s);
     cards.push({
       id: 'top',
-      mount: who
-        ? (el) =>
-            mountQuiz(el, {
-              answer: who.answer,
-              verdict: (right) =>
-                right ? 'Called it. Obviously.' : `Nope. It's ${first.name}, ${plural(first.count, 'payment')}.`,
-              onAnswer: () => {
-                el.querySelector('.big.name').textContent = first.name;
-                el.querySelector('.rank')?.removeAttribute('hidden');
-              },
-            })
-        : undefined,
+      mount: (el) => {
+        mountCountGuess(el, first.count);
+        if (who)
+          mountQuiz(el, {
+            answer: who.answer,
+            verdict: (right) => (right ? 'Called it. Obviously.' : `Nope. It's ${first.name}.`),
+            onAnswer: () => {
+              el.querySelector('.big.name').textContent = first.name;
+              unhide(el.querySelector('.count-guess'));
+            },
+          });
+      },
       // A shop or brand is named; a friend's name never leaves the phone.
       share:
         first.category !== 'other'
@@ -183,10 +188,11 @@ export function buildCards(s, { guess, isSample } = {}) {
         <p class="kicker">Your #1, no contest</p>
         <p class="big name" data-final="${e(first.name)}">${who ? '?' : e(first.name)}</p>
         ${who ? quizHtml('Who do you pay the most?', who.labels) : ''}
-        <p class="lead">${plural(first.count, 'payment')}. ${e(rupeesFull(first.amount))} in total.</p>
+        ${countGuessHtml(first.name, first.count, { hidden: !!who })}
+        <p class="lead" data-after-count hidden>${plural(first.count, 'payment')}. ${e(rupeesFull(first.amount))} in total.</p>
         ${
           rest.length
-            ? `<ol class="rank"${who ? ' hidden' : ''}>${rest
+            ? `<ol class="rank" data-after-count hidden>${rest
                 .map((m, i) => `<li><span>${i + 2}</span><span>${e(m.name)}</span><span>${num(m.count)}×</span></li>`)
                 .join('')}</ol>`
             : ''
@@ -250,7 +256,7 @@ export function buildCards(s, { guess, isSample } = {}) {
       `<svg viewBox="0 0 24 24" style="animation-delay:${0.4 + i * 0.025}s" aria-hidden="true"><path class="tea" d="M5 11h10v3a4 4 0 0 1-4 4H9a4 4 0 0 1-4-4v-3Z" fill="#d9914a"/><path d="M4 8h12v6a5 5 0 0 1-5 5H9a5 5 0 0 1-5-5V8Z" fill="none" stroke="#f6e7cf" stroke-width="1.8"/><path d="M16 10h1.5a2.5 2.5 0 0 1 0 5H16" stroke="#f6e7cf" stroke-width="2" fill="none"/><path class="steam" d="M8 3c0 1.5 1.5 1.5 1.5 3M12 3c0 1.5 1.5 1.5 1.5 3" stroke="#ffb36b" stroke-width="1.6" fill="none" stroke-linecap="round"/></svg>`;
     cards.push({
       id: 'chai',
-      mount: (el) => mountPour(el),
+      mount: (el, ctx) => mountPour(el, ctx),
       share: {
         kicker: 'The Chai Index',
         big: num(s.chai.count),
@@ -263,7 +269,7 @@ export function buildCards(s, { guess, isSample } = {}) {
       accent: '#ff5a36',
       html: `
         <p class="kicker">The Chai Index</p>
-        <p class="big" data-count="${s.chai.count}">${num(s.chai.count)}</p>
+        <p class="big held" data-count="${s.chai.count}">0</p>
         <p class="lead">payments of ₹${s.chai.max} or less.</p>
         <div class="cups" role="img" aria-label="${num(s.chai.count)} small payments">${Array.from({ length: cupsShown }, (_, i) => cup(i)).join('')}</div>
         <button class="btn btn-small pour" data-interactive>Hold to pour</button>
@@ -378,6 +384,7 @@ export function buildCards(s, { guess, isSample } = {}) {
       <p class="big name sweep persona-name" data-final="${e(s.persona.name)}">${e(s.persona.name)}</p>
       <button class="btn btn-small reel-stop" data-interactive>Stop the reel</button>
       <p class="lead">${e(s.persona.line)}</p>${guessLine(guess, s.persona, isSample)}
+      <p class="tally" hidden></p>
       <div class="share-frame glow"><img class="share-preview" alt="Your shareable card" /><span class="shine"></span></div>
       <div class="share-actions">
         <button class="btn btn-primary glow" data-act="share">Share my card</button>

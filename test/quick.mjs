@@ -336,3 +336,37 @@ test('a statement inside one month gets no race card', async () => {
   const cards = buildCards(computeStats(one));
   assert.ok(!cards.some((c) => c.id === 'race'));
 });
+
+test('Stage 3 extras: per-day places, race overtakes, total self-awareness', async () => {
+  const g = await import('../src/wraps/upi/games.js');
+  const s = computeStats(sampleTransactions(2025));
+  // Each day knows where the money went, busiest place first.
+  const d = s.daily.find((x) => x.count >= 3);
+  assert.ok(d.places.length >= 1);
+  assert.equal(
+    d.places.reduce((n, p) => n + p.count, 0),
+    d.count
+  );
+  assert.ok(d.places.every((p, i, a) => i === 0 || a[i - 1].count >= p.count));
+  // Overtakes: whenever the leader changes, by month.
+  const race = {
+    months: [new Date(2025, 0, 1), new Date(2025, 1, 1), new Date(2025, 2, 1)],
+    series: [
+      { name: 'A', counts: [5, 6, 7] },
+      { name: 'B', counts: [1, 9, 20] },
+    ],
+  };
+  assert.deepEqual(
+    g.overtakes(race).map((o) => [o.k, o.who, o.over]),
+    [[1, 'B', 'A']]
+  );
+  // Total self-awareness: the average of every game played.
+  assert.equal(g.totalScore([100, 0, 50]), 50);
+  assert.equal(g.totalScore([]), null);
+});
+
+test('this-or-that carries money for the second round', async () => {
+  const { versusPair } = await import('../src/wraps/upi/games.js');
+  const pair = versusPair(computeStats(sampleTransactions(2025)));
+  assert.ok(pair.every((p) => typeof p[2] === 'number' && p[2] > 0));
+});
