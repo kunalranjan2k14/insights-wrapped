@@ -224,13 +224,11 @@ test('Loading teaser lines come from the data and never mention money', () => {
   for (const l of lines) assert.doesNotMatch(l, /₹|\brs\b|rupee/i);
 });
 
-test('Per-card share images: never money cards, never a person', () => {
+test("Every card can be shared, never with money amounts or a person's name", () => {
   const s = computeStats(sampleTransactions(2025));
   const cards = buildCards(s);
   const byId = Object.fromEntries(cards.map((c) => [c.id, c]));
-  assert.ok(byId.intro.share && byId.chai.share);
-  assert.equal(byId.spent.share, undefined);
-  assert.equal(byId.big.share, undefined);
+  for (const c of cards) if (c.id !== 'persona') assert.ok(c.share, `${c.id} can be shared`);
   for (const c of cards) if (c.share) assert.doesNotMatch(Object.values(c.share).join(' '), /₹/);
   for (const c of cards) if (c.share) assert.ok(c.share.text, `${c.id} needs a WhatsApp message`);
   const person = Array.from({ length: 30 }, (_, i) => ({
@@ -241,5 +239,5 @@ test('Per-card share images: never money cards, never a person', () => {
     narration: 'UPI-PRIYA SHARMA-priya.s@okaxis-UTIB0001-123456789012-NA',
   }));
   const top = buildCards(computeStats(person)).find((c) => c.id === 'top');
-  assert.equal(top.share, undefined);
+  assert.doesNotMatch(JSON.stringify(top.share), /priya/i);
 });

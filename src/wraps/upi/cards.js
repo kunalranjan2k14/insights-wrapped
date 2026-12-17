@@ -35,6 +35,13 @@ export function buildCards(s, { guess, isSample } = {}) {
   cards.push({
     id: 'spent',
     fx: 'rain',
+    // Shared without the amount: just the month and the weekday.
+    share: {
+      kicker: 'Money out',
+      big: month(s.topMonth),
+      line: `was my biggest month. ${s.topWeekday}s cost me the most.`,
+      text: `${month(s.topMonth)} was my biggest UPI month. ${s.topWeekday}s cost me the most.`,
+    },
     aurora: ['#ffd23f', '#1a1033', '#4dc3ff'],
     bg: '#00b386',
     fg: '#fff6e0',
@@ -51,7 +58,7 @@ export function buildCards(s, { guess, isSample } = {}) {
     const [first, ...rest] = s.topByCount;
     cards.push({
       id: 'top',
-      // Only a shop or brand goes on an image; a friend's name never does.
+      // A shop or brand is named; a friend's name never leaves the phone.
       share:
         first.category !== 'other'
           ? {
@@ -60,7 +67,12 @@ export function buildCards(s, { guess, isSample } = {}) {
               line: plural(first.count, 'payment'),
               text: `My #1 on UPI: ${first.name}. ${plural(first.count, 'payment')}. No contest.`,
             }
-          : undefined,
+          : {
+              kicker: 'My #1',
+              big: 'A real person',
+              line: plural(first.count, 'payment'),
+              text: `My #1 on UPI is a real person. ${plural(first.count, 'payment')}. They know who they are.`,
+            },
       aurora: ['#ffd23f', '#7b5cff', '#fff6e0'],
       bg: '#ff3d7f',
       fg: '#fff6e0',
@@ -166,6 +178,13 @@ export function buildCards(s, { guess, isSample } = {}) {
 
   cards.push({
     id: 'big',
+    // Shared without the amount: the busiest day instead.
+    share: {
+      kicker: 'Busiest day',
+      big: day(s.busiestDay.date),
+      line: `${plural(s.busiestDay.count, 'payment')} in one day`,
+      text: `${plural(s.busiestDay.count, 'UPI payment')} in a single day (${day(s.busiestDay.date)}). What was I even doing?`,
+    },
     aurora: ['#4dc3ff', '#ffd23f', '#ff3d7f'],
     bg: '#fff6e0',
     fg: '#1a1033',
