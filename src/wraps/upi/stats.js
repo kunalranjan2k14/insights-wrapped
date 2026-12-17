@@ -187,19 +187,30 @@ export function computeStats(txns) {
     .map((r) => ({ name: r.name, months: r.months.size, total: r.total }))
     .sort((a, b) => b.total - a.total);
 
-  // Diwali week (3 days either side) against an ordinary week.
-  const festival = (() => {
-    const d = DIWALI[first.getFullYear()] || DIWALI[last.getFullYear()];
-    if (!d) return null;
-    const [y, m, dd] = d;
-    const from = new Date(y, m, dd - 3);
-    const to = new Date(y, m, dd + 3, 23, 59);
-    if (from < first || to > new Date(last.getFullYear(), last.getMonth(), last.getDate(), 23, 59)) return null;
-    const inWeek = out.filter((t) => t.date >= from && t.date <= to);
-    const rest = spent - sum(inWeek);
-    const normalWeek = (rest / Math.max(1, days - 7)) * 7;
-    return { date: new Date(y, m, dd), count: inWeek.length, amount: sum(inWeek), times: sum(inWeek) / normalWeek };
-  })();
+  // The week (Monday to Sunday) you spent the most, against an average week.
+  const weeks = new Map();
+  for (const t of out) {
+    const mon = new Date(t.date.getFullYear(), t.date.getMonth(), t.date.getDate() - ((t.date.getDay() + 6) % 7));
+    const k = dayKey(mon);
+    const w = weeks.get(k) || { from: mon, amount: 0, count: 0, places: new Map() };
+    w.amount += t.amount;
+    w.count++;
+    w.places.set(t.name, (w.places.get(t.name) || 0) + t.amount);
+    weeks.set(k, w);
+  }
+  const top = [...weeks.values()].sort((a, b) => b.amount - a.amount)[0];
+  const avgWeek = spent / Math.max(1, days / 7);
+  const topWeek = {
+    from: top.from,
+    to: new Date(top.from.getFullYear(), top.from.getMonth(), top.from.getDate() + 6),
+    amount: top.amount,
+    count: top.count,
+    times: avgWeek > 0 ? top.amount / avgWeek : 1,
+    places: [...top.places]
+      .sort((a, b) => b[1] - a[1])
+      .slice(0, 3)
+      .map(([name, amount]) => ({ name, amount })),
+  };
   const newYearsEve = out.filter((t) => t.date.getMonth() === 11 && t.date.getDate() === 31).length;
 
   // Who owes whom: people you both paid and got money from.
@@ -263,7 +274,7 @@ export function computeStats(txns) {
     doubleTaps,
     small: { count: smallChange.length, amount: sum(smallChange), max: SMALL_MAX },
     subs,
-    festival,
+    topWeek,
     newYearsEve,
     whom,
     weekend: weekend / out.length,
@@ -283,98 +294,89 @@ export function computeStats(txns) {
   return stats;
 }
 
-// Diwali, by year: [year, month (0-based), day].
-const DIWALI = {
-  2023: [2023, 10, 12],
-  2024: [2024, 10, 1],
-  2025: [2025, 9, 20],
-  2026: [2026, 10, 8],
-  2027: [2027, 9, 29],
-  2028: [2028, 9, 17],
-};
-
-// Badges to collect. Each person unlocks the ones their statement earns.
+// Badges to collect. Each person unlocks the ones their statement earns; the
+// bars are high on purpose, so a typical year unlocks 3 to 8 of them.
 export const BADGES = [
   {
     id: 'chai100',
     icon: '🍵',
     name: 'Chai Century',
-    why: '100+ chai-sized payments',
-    test: (s) => s.chai.count >= 100,
+    why: '300+ chai-sized payments',
+    test: (s) => s.chai.count >= 300,
   },
   {
     id: 'twoam',
     icon: '⏰',
     name: '2 AM Club',
-    why: 'Paid for things between 1 and 4 am',
-    test: (s) => s.hasTimes && s.byHour[1] + s.byHour[2] + s.byHour[3] >= 3,
+    why: '5+ payments between 1 and 4 am',
+    test: (s) => s.hasTimes && s.byHour[1] + s.byHour[2] + s.byHour[3] >= 5,
   },
-  { id: 'metro', icon: '🚇', name: 'Metro Regular', why: '50+ metro rides', test: (s) => s.metro >= 50 },
+  { id: 'metro', icon: '🚇', name: 'Metro Regular', why: '150+ metro rides', test: (s) => s.metro >= 150 },
   { id: 'sale', icon: '🛍️', name: 'Sale Victim', why: 'A ₹5,000+ order in sale season', test: (s) => s.saleSplurge },
   {
     id: 'subs',
     icon: '📺',
     name: 'Subscription Collector',
-    why: '3+ things on repeat every month',
-    test: (s) => s.subs.length >= 3,
+    why: '5+ things on repeat every month',
+    test: (s) => s.subs.length >= 5,
   },
-  { id: 'delivery', icon: '🛵', name: 'Delivery Regular', why: '100+ food orders', test: (s) => s.food.count >= 100 },
+  { id: 'delivery', icon: '🛵', name: 'Delivery Regular', why: '300+ food orders', test: (s) => s.food.count >= 300 },
   {
     id: 'quick',
     icon: '⚡',
     name: '10-Minute Addict',
-    why: '50+ quick-commerce orders',
-    test: (s) => s.quick.count >= 50,
+    why: '300+ quick-commerce orders',
+    test: (s) => s.quick.count >= 300,
   },
   {
     id: 'owl',
     icon: '🦉',
     name: 'Night Owl',
-    why: '1 in 10 payments after 11 pm',
-    test: (s) => s.hasTimes && s.late.share >= 0.1,
+    why: '15% of payments after 11 pm',
+    test: (s) => s.hasTimes && s.late.share >= 0.15,
   },
-  { id: 'early', icon: '🌅', name: 'Early Bird', why: '20+ payments before 8 am', test: (s) => s.early >= 20 },
+  { id: 'early', icon: '🌅', name: 'Early Bird', why: '50+ payments before 8 am', test: (s) => s.early >= 50 },
   {
     id: 'streak',
     icon: '🔥',
     name: 'Streak Master',
-    why: '30 days in a row with a payment',
-    test: (s) => s.streak.longest >= 30,
+    why: '100 days in a row with a payment',
+    test: (s) => s.streak.longest >= 100,
   },
   {
     id: 'explorer',
     icon: '🧭',
     name: 'Explorer',
-    why: 'Paid 50+ different places',
-    test: (s) => s.uniqueMerchants >= 50,
+    why: 'Paid 100+ different places',
+    test: (s) => s.uniqueMerchants >= 100,
   },
   {
     id: 'loyal',
     icon: '💛',
     name: 'Loyal Customer',
-    why: '200+ payments to one place',
-    test: (s) => (s.topByCount[0]?.count || 0) >= 200,
+    why: '300+ payments to one place',
+    test: (s) => (s.topByCount[0]?.count || 0) >= 300,
   },
   {
     id: 'bigday',
     icon: '🎉',
     name: 'Big Day Out',
-    why: '10+ payments in a single day',
-    test: (s) => s.busiestDay.count >= 10,
+    why: '15+ payments in a single day',
+    test: (s) => s.busiestDay.count >= 15,
   },
   {
     id: 'round',
     icon: '🎯',
     name: 'Round Figures',
-    why: '10+ payments of exact hundreds',
-    test: (s) => s.roundFigures >= 10,
+    why: '100+ payments of exact hundreds',
+    test: (s) => s.roundFigures >= 100,
   },
   {
     id: 'small',
     icon: '🪙',
     name: 'Small Change',
-    why: '200+ payments of ₹50 or less',
-    test: (s) => s.small.count >= 200,
+    why: '500+ payments of ₹50 or less',
+    test: (s) => s.small.count >= 500,
   },
   {
     id: 'weekend',
@@ -383,35 +385,35 @@ export const BADGES = [
     why: '40% of payments on weekends',
     test: (s) => s.weekend >= 0.4,
   },
-  { id: 'coffee', icon: '☕', name: 'Coffee Snob', why: '20+ café coffees', test: (s) => s.coffee >= 20 },
+  { id: 'coffee', icon: '☕', name: 'Coffee Snob', why: '100+ café coffees', test: (s) => s.coffee >= 100 },
   {
     id: 'cabs',
     icon: '🛺',
     name: 'Auto Pilot',
-    why: '100+ cab, auto or metro rides',
-    test: (s) => s.travel.count >= 100,
+    why: '500+ cab, auto or metro rides',
+    test: (s) => s.travel.count >= 500,
   },
   {
     id: 'treasurer',
     icon: '🧾',
     name: 'Group Treasurer',
-    why: 'Paid friends 20+ times',
-    test: (s) => s.whom.reduce((n, p) => n + p.paid, 0) >= 20,
+    why: 'Paid friends 50+ times',
+    test: (s) => s.whom.reduce((n, p) => n + p.paid, 0) >= 50,
   },
   {
     id: 'sip',
     icon: '📈',
     name: 'SIP Sipper',
-    why: 'Invested in 6+ different months',
-    test: (s) => s.investMonths >= 6,
+    why: 'Invested every month for a year',
+    test: (s) => s.investMonths >= 12,
   },
   { id: 'onerupee', icon: '🧐', name: '₹1 Mystery', why: 'Paid exactly ₹1. Why?', test: (s) => s.oneRupee >= 1 },
   {
     id: 'doubletap',
     icon: '👆',
     name: 'Panic Double Tap',
-    why: 'The same payment twice in a minute',
-    test: (s) => s.doubleTaps >= 1,
+    why: 'The same payment twice in a minute, twice over',
+    test: (s) => s.doubleTaps >= 2,
   },
 ];
 

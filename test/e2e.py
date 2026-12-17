@@ -495,15 +495,20 @@ with sync_playwright() as p:
     check("chai: counter ends on the real count", end == total, f"{end} vs {total}")
 
     # 12) Stage 4: new cards, badges, who owes whom.
-    for cid in ["usual", "small", "odd", "subs", "festival", "whom"]:
+    for cid in ["usual", "subs", "week", "streak", "compare", "whom"]:
         check(f"stage 4: {cid} card is in the story", goto_card(cid))
         answer_quiz(cid)
-    goto_card("small")
-    check("small: total counts up after the answer", "?" not in g.text_content(".card.active .big"))
+    for gone in ["small", "odd", "festival"]:
+        check(f"stage 4: {gone} card was removed", g.locator(f'.card[data-id="{gone}"]').count() == 0)
+    goto_card("week")
+    check("week: amount counts up after the answer", "?" not in g.text_content(".card.active .big"))
+    check("week: top places that week show", g.locator(".card.active .rank:not([hidden]) li").count() >= 2)
+    goto_card("streak")
+    check("streak: days count up after the answer", "?" not in g.text_content(".card.active .big"))
+    goto_card("compare")
+    check("compare: momos, tickets and trips show", g.locator(".card.active .odd-list:not([hidden]) li").count() == 3)
     goto_card("subs")
     check("subs: the list shows after the answer", g.locator(".card.active .rank:not([hidden]) li").count() >= 2)
-    goto_card("festival")
-    check("festival: the multiple shows after the answer", "×" in g.text_content(".card.active .big"))
     goto_card("whom")
     check("whom: friends' names on screen after the answer", g.locator(".card.active .rank.owes:not([hidden]) li").count() == 3)
     whom_share = g.evaluate("""() => { const c = document.querySelector('.card.active'); return c.querySelector('.card-wa')?.href || '' }""")

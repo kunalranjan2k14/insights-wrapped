@@ -371,7 +371,7 @@ test('this-or-that carries money for the second round', async () => {
   assert.ok(pair.every((p) => typeof p[2] === 'number' && p[2] > 0));
 });
 
-test('Stage 4: usual, odd ones, subscriptions, Diwali week, who owes whom, badges', async () => {
+test('Stage 4: usual, subscriptions, biggest week, who owes whom, badges', async () => {
   const { BADGES } = await import('../src/wraps/upi/stats.js');
   const s = computeStats(sampleTransactions(2025));
   assert.deepEqual([s.usual.name, s.usual.amount], ['Raghu Tea Stall', 17]);
@@ -381,17 +381,21 @@ test('Stage 4: usual, odd ones, subscriptions, Diwali week, who owes whom, badge
     s.subs.map((x) => x.name),
     ['BESCOM', 'Airtel', 'Spotify']
   );
-  assert.ok(s.festival.times > 1.5, 'Diwali week stands out in the sample');
+  // Biggest week: the one with the big Flipkart order, Monday to Sunday.
+  assert.deepEqual([ymd(s.topWeek.from), ymd(s.topWeek.to)], ['2025-10-13', '2025-10-19']);
+  assert.equal(s.topWeek.places[0].name, 'Flipkart');
+  assert.ok(s.topWeek.times > 2);
+  assert.equal(s.newYearsEve, 5);
   // Friends you both paid and got money from, most back-and-forth first.
   assert.equal(s.whom[0].name, 'Rahul S');
   assert.ok(s.whom.every((p) => p.paid > 0 && p.got > 0));
-  // Badges: some unlocked, never all, each from the master list.
-  assert.ok(s.badges.length >= 3 && s.badges.length < BADGES.length);
+  // Badges: 3 to 8 even for the sample's very busy year, each from the master list.
+  assert.ok(s.badges.length >= 3 && s.badges.length <= 8, `${s.badges.length} badges`);
   assert.ok(s.badges.every((b) => BADGES.includes(b)));
-  assert.ok(s.badges.some((b) => b.id === 'onerupee') && s.badges.some((b) => b.id === 'doubletap'));
+  assert.ok(BADGES.length >= 20);
 });
 
-test('Stage 4: odd ones, streaks and subscriptions on a tiny statement', () => {
+test('Stage 4: odd ones, streaks, biggest week on a tiny statement', () => {
   const t = (d, time, amount, narration) => ({ date: new Date(2026, 0, d), time, amount, type: 'debit', narration });
   const txns = [
     t(1, '10:00', 1, 'UPI/DR/1/RAHUL S/HDFC/r@okaxis/Test'),
@@ -405,7 +409,8 @@ test('Stage 4: odd ones, streaks and subscriptions on a tiny statement', () => {
   assert.equal(s.doubleTaps, 1);
   assert.equal(s.streak.longest, 3);
   assert.equal(s.subs.length, 0);
-  assert.equal(s.festival, null, 'no Diwali in January');
+  assert.equal(ymd(s.topWeek.from), '2025-12-29', 'weeks start on Monday');
+  assert.equal(s.topWeek.count, 4);
   assert.deepEqual(s.whom, []);
 });
 
@@ -421,14 +426,17 @@ test('Stage 4: 15 personalities, a second trait, and roast or nice copy on every
   assert.match(s.trait, /^with /);
   const roast = buildCards(s, { mode: 'roast' });
   const nice = buildCards(s, { mode: 'nice' });
-  for (const id of ['usual', 'small', 'odd', 'subs', 'festival', 'whom', 'badges']) {
+  for (const id of ['usual', 'subs', 'week', 'streak', 'compare', 'whom', 'badges']) {
     assert.ok(
       roast.some((c) => c.id === id),
       `${id} card is in the story`
     );
   }
+  for (const id of ['small', 'odd', 'festival']) assert.ok(!roast.some((c) => c.id === id), `${id} card was removed`);
+  // The card's own sentences change, not just the extra tone line.
+  const main = (html) => html.replace(/<p class="zing">[^<]*<\/p>/, '');
   for (let i = 0; i < roast.length; i++) {
-    assert.notEqual(roast[i].html, nice[i].html, `${roast[i].id} changes with the tone`);
+    assert.notEqual(main(roast[i].html), main(nice[i].html), `${roast[i].id} changes its main text with the tone`);
   }
   assert.ok(roast.find((c) => c.id === 'persona').html.includes(s.persona.roast));
   assert.ok(nice.find((c) => c.id === 'persona').html.includes(s.persona.line));
@@ -443,4 +451,31 @@ test("Stage 4: share cards never carry money or a friend's name", () => {
     assert.doesNotMatch(all, /₹|\brs\b|rupee/i, `${c.id} share has no money`);
     for (const f of friends) assert.ok(!all.includes(f), `${c.id} share has no friend's name`);
   }
+});
+
+test('Stage 4: a streak still going at the end counts as current, else the longest', () => {
+  const pay = (y, m, d) => ({
+    date: new Date(y, m, d),
+    time: '10:00',
+    amount: 20,
+    type: 'debit',
+    narration: 'UPI/DR/1/RAGHU TEA STALL/YESB/q@ybl/P',
+  });
+  const days = (from, n) => Array.from({ length: n }, (_, i) => pay(2026, 0, from + i));
+  const going = buildCards(computeStats([...days(1, 3), ...days(10, 9)])).find((c) => c.id === 'streak');
+  assert.equal(going.share.big, '9 days');
+  assert.match(going.share.text, /since 10 Jan/);
+  const over = buildCards(computeStats([...days(1, 12), ...days(20, 2)])).find((c) => c.id === 'streak');
+  assert.equal(over.share.big, '12 days');
+  assert.match(over.share.text, /in a row/);
+});
+
+test('Stage 4: in other units, with the real count among the choices', () => {
+  const s = computeStats(sampleTransactions(2025));
+  const c = buildCards(s).find((x) => x.id === 'compare');
+  const momos = Math.floor(s.spent / 120);
+  assert.ok(
+    c.html.includes(`${momos.toLocaleString('en-IN')}</button>`) ||
+      c.html.includes(`>${momos.toLocaleString('en-IN')}<`)
+  );
 });

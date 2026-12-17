@@ -786,7 +786,3 @@ export function numberChoices(n) {
   const labels = [...opts.slice(order), ...opts.slice(0, order)];
   return { labels: labels.map(String), answer: labels.indexOf(n) };
 }
-
-// Diwali week against a normal week, as one of three buckets.
-export const FESTIVAL_BUCKETS = ['About the same', 'About 2×', '3× or more'];
-export const festivalBucket = (times) => (times < 1.5 ? 0 : times < 2.5 ? 1 : 2);
