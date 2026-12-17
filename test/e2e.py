@@ -421,8 +421,16 @@ with sync_playwright() as p:
     check("late: number hidden until the stars are caught", g.locator(".card.active .big.held").count() == 1)
     stars = g.locator(".card.active .catch-star")
     check("late: five stars to catch", stars.count() == 5, str(stars.count()))
+    where = """() => { const f = document.querySelector('.card.active .catch-field').getBoundingClientRect();
+        return [...document.querySelectorAll('.card.active .catch-star')].map(b => { const r = b.getBoundingClientRect(); return [r.left - f.left, r.top - f.top]; }); }"""
+    g.wait_for_timeout(1500)  # let the card's arrival animation finish
+    p0 = g.evaluate(where)
+    g.wait_for_timeout(600)
+    p1 = g.evaluate(where)
+    moved = sum(1 for a, b in zip(p0, p1) if abs(a[0] - b[0]) + abs(a[1] - b[1]) > 8)
+    check("late: the stars fly across, not just blink", moved >= 3, f"{moved} of 5 moved")
     for k in range(stars.count()):
-        stars.nth(k).click()
+        stars.nth(k).click(force=True)
     g.wait_for_timeout(1500)
     check("late: number revealed after catching them all", g.locator(".card.active .big.held").count() == 0)
     check("late: still on the card after catching", on("late"))
@@ -439,6 +447,12 @@ with sync_playwright() as p:
     cell.click()
     hd = (g.text_content(".card.active .heat-day") or "").strip()
     check("heatmap: tapping a day says what you paid for", "payment" in hd and len(hd) > 15, hd)
+    import re as _re
+    check("heatmap: the tapped day names its weekday", _re.match(r"^(Sun|Mon|Tue|Wed|Thu|Fri|Sat)", hd) is not None, hd)
+    months = [t.strip() for t in g.locator(".card.active .heat-months span").all_text_contents()]
+    check("heatmap: month names along the top", len(months) >= 12 and "Jan" in " ".join(months) and "Dec" in " ".join(months), str(months))
+    wd = " ".join(g.locator(".card.active .heat-days").all_text_contents())
+    check("heatmap: weekday names down the side", "Mon" in wd and "Fri" in wd, wd)
     check("heatmap: still on the card after tapping a day", on("heatmap"))
 
     goto_card("versus")
@@ -468,7 +482,12 @@ with sync_playwright() as p:
     goto_card("persona")
     g.wait_for_timeout(1500)
     check("persona: reel still spinning, waiting for you", g.locator(".card.active .persona-name.landed").count() == 0)
-    g.click(".card.active .reel-stop")
+    ys = []
+    for _ in range(30):
+        ys.append(g.evaluate("document.querySelector('.card.active .reel-stop').getBoundingClientRect().top"))
+        g.wait_for_timeout(37)
+    check("persona: the stop button stays still while names spin", max(ys) - min(ys) <= 1, f"moved {max(ys) - min(ys):.0f}px")
+    g.click(".card.active .persona-name")
     g.wait_for_selector(".card.active .persona-name.landed", timeout=5000)
     check("persona: lands on your personality", g.text_content(".card.active .persona-name").strip() == g.get_attribute(".card.active .persona-name", "data-final"))
     check("persona: still on the card after stopping", on("persona"))

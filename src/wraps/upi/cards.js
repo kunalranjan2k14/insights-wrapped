@@ -382,7 +382,7 @@ export function buildCards(s, { guess, isSample } = {}) {
     html: `
       <p class="kicker">Your UPI personality</p>
       <p class="big name sweep persona-name" data-final="${e(s.persona.name)}">${e(s.persona.name)}</p>
-      <button class="btn btn-small reel-stop" data-interactive>Stop the reel</button>
+      <button class="btn btn-small reel-stop" data-interactive>✋ Tap to stop the reel</button>
       <p class="lead">${e(s.persona.line)}</p>${guessLine(guess, s.persona, isSample)}
       <p class="tally" hidden></p>
       <div class="share-frame glow"><img class="share-preview" alt="Your shareable card" /><span class="shine"></span></div>

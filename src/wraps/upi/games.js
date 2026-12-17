@@ -1,7 +1,7 @@
 // Stage 3: small games and charts inside the UPI story. Each game is HTML for
 // the card (wrapped in [data-interactive] so taps don't skip the card) plus a
 // mount(el) that wires it up the first time the card is shown.
-import { num, plural, month, day, rupees, escapeHtml as e } from '../../core/format.js';
+import { num, plural, month, rupees, escapeHtml as e } from '../../core/format.js';
 import { sfx, buzz, reduced, spin, confetti } from '../../core/fx.js';
 
 // Show something that waited for an answer, at once: its arrival animation
@@ -142,6 +142,9 @@ export function mountScratch(card) {
 
 // --- Your year, day by day: a heatmap of the last 53 weeks of the statement.
 
+const SHORT_MONTH = new Intl.DateTimeFormat('en-IN', { month: 'short' });
+const WEEKDAY_DAY = new Intl.DateTimeFormat('en-IN', { weekday: 'short', day: 'numeric', month: 'short' });
+
 const dayKey = (d) => `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`;
 
 export function longestStreak(daily) {
@@ -174,9 +177,11 @@ export function heatmapHtml(s) {
   const top = dayKey(busiest.date);
   const from = new Date(s.from.getFullYear(), s.from.getMonth(), s.from.getDate());
   const cells = [];
+  const monthStarts = []; // [week column, date] for every 1st of a month
   let n = 0;
   for (let d = start; d <= end; d = new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1)) {
     const k = dayKey(d);
+    if (d.getDate() === 1) monthStarts.push([Math.floor(n / 7), d]);
     const c = counts.get(k) || 0;
     if (d < from || d > s.to) cells.push('<i class="out"></i>');
     else {
@@ -188,10 +193,27 @@ export function heatmapHtml(s) {
     n++;
   }
   // Two half-years, one above the other, so the squares stay big enough to see.
-  const half = 27 * 7;
+  // Each has month names along the top and weekday names down the side.
+  const twoYears = start.getFullYear() !== end.getFullYear();
+  const half = (from, weeks) => {
+    const to = from + weeks;
+    const labels = monthStarts
+      .filter(([w]) => w >= from && w < to)
+      .map(([w, d]) => {
+        const name =
+          SHORT_MONTH.format(d) +
+          (twoYears && (d.getMonth() === 0 || w === 0) ? ` ’${String(d.getFullYear()).slice(2)}` : '');
+        return `<span style="grid-column:${w - from + 1} / span 4">${name}</span>`;
+      })
+      .join('');
+    return `<div class="heat-half" style="--weeks:${weeks}">
+        <div class="heat-months" aria-hidden="true">${labels}</div>
+        <div class="heat-days" aria-hidden="true"><span></span><span>Mon</span><span></span><span>Wed</span><span></span><span>Fri</span><span></span></div>
+        <div class="heat">${cells.slice(from * 7, to * 7).join('')}</div>
+      </div>`;
+  };
   return `<div class="heat-wrap" data-interactive role="img" aria-label="${num(daily.length)} days with payments">
-      <div class="heat" style="--weeks:27">${cells.slice(0, half).join('')}</div>
-      <div class="heat" style="--weeks:${Math.ceil((n - half) / 7)}">${cells.slice(half).join('')}</div>
+      ${half(0, 27)}${half(27, Math.ceil(n / 7) - 27)}
     </div>
     <p class="heat-day" aria-live="polite">Tap any square to see that day.</p>`;
 }
@@ -207,7 +229,7 @@ export function mountHeatmap(card, s) {
     cell.classList.add('picked');
     const [y, m, dd] = cell.dataset.day.split('-').map(Number);
     const d = days.get(cell.dataset.day);
-    const when = day(new Date(y, m, dd));
+    const when = WEEKDAY_DAY.format(new Date(y, m, dd));
     if (!d) {
       out.textContent = `${when}: no payments. A rare day off.`;
       return;
@@ -570,20 +592,22 @@ export function mountClock(card, s) {
 
 // --- After 11 pm: catch five shooting stars to see the number.
 
+// Where each star starts its run (x %, y %), how long one run takes and how
+// far into its run it starts (s), so they don't fly in a bunch.
 const STARS = [
-  [8, 18],
-  [30, 62],
-  [52, 10],
-  [70, 55],
-  [88, 22],
+  [78, 4, 2.6, 0],
+  [100, 30, 3.1, -1.5],
+  [62, 20, 2.8, -0.6],
+  [108, 0, 3.4, -2.3],
+  [90, 46, 2.9, -1.0],
 ];
 
 export function starsHtml() {
   return `<div class="catch" data-interactive>
       <p class="catch-q">Catch the shooting stars to see it. <span class="catch-n">0 of ${STARS.length}</span></p>
       <div class="catch-field">${STARS.map(
-        ([x, y], i) =>
-          `<button class="catch-star" style="left:${x}%;top:${y}%;--i:${i}" aria-label="Star ${i + 1} of ${STARS.length}">★</button>`
+        ([x, y, t, start], i) =>
+          `<button class="catch-star" style="left:${x}%;top:${y}%;--i:${i};--t:${t}s;--start:${start}s" aria-label="Star ${i + 1} of ${STARS.length}">★</button>`
       ).join('')}</div>
     </div>`;
 }
@@ -637,6 +661,15 @@ export function mountReel(card, names) {
     spin(el, names, land);
     return;
   }
+  // Keep the name's box as tall as the tallest name, so the button doesn't jump.
+  const tallest = Math.max(
+    ...[el.dataset.final, ...names].map((n) => {
+      el.textContent = n;
+      return el.offsetHeight;
+    })
+  );
+  el.style.minHeight = `${tallest}px`;
+  el.setAttribute('data-interactive', '');
   card.classList.add('reeling');
   el.classList.add('spinning');
   let k = 0;
@@ -647,6 +680,7 @@ export function mountReel(card, names) {
     clearInterval(loop);
     clearTimeout(auto);
     btn.remove();
+    el.removeAttribute('data-interactive');
     card.classList.remove('reeling');
     showTally(card);
     if (card.isConnected) spin(el, names, land);
@@ -659,6 +693,7 @@ export function mountReel(card, names) {
   // Nobody gets stuck: it stops by itself after a few seconds.
   const auto = setTimeout(stop, 6000);
   btn.addEventListener('click', stop);
+  el.addEventListener('click', stop);
 }
 
 // --- Self-awareness across every game: each card keeps the scores it earned
