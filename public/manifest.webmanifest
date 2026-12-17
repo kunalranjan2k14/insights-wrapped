@@ -1,0 +1,10 @@
+{
+  "name": "UPI Wrapped",
+  "short_name": "UPI Wrapped",
+  "description": "Your year of payments as story cards. Runs on your phone; nothing is uploaded.",
+  "start_url": "./",
+  "display": "standalone",
+  "background_color": "#120c2b",
+  "theme_color": "#120c2b",
+  "icons": [{ "src": "favicon.svg", "sizes": "any", "type": "image/svg+xml" }]
+}

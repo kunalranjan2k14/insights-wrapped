@@ -1,0 +1,7 @@
+node_modules
+dist
+dist-single
+shots
+test/fixtures
+*.log
+.DS_Store

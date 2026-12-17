@@ -1,0 +1,6 @@
+# Every pull request needs a review from Kunal before it can merge.
+* @kunalranjan2k14
+
+# Privacy-critical files: the security policy, offline worker and build.
+/vite.config.js @kunalranjan2k14
+/index.html @kunalranjan2k14

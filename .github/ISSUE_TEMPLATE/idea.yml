@@ -1,0 +1,14 @@
+name: Idea or feature
+description: A new card, persona, Wrapped type or improvement
+labels: [idea]
+body:
+  - type: textarea
+    id: idea
+    attributes:
+      label: The idea
+    validations:
+      required: true
+  - type: textarea
+    id: why
+    attributes:
+      label: Why people would share it

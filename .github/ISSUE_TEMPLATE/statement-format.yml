@@ -1,0 +1,37 @@
+name: A statement doesn't work
+description: Your bank's or app's statement isn't read correctly
+labels: [parser]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **Never upload a real statement here, not even a screenshot.** Describe the layout instead.
+  - type: input
+    id: source
+    attributes:
+      label: Bank or app
+      placeholder: e.g. a public-sector bank, PDF from netbanking
+    validations:
+      required: true
+  - type: dropdown
+    id: format
+    attributes:
+      label: File type
+      options: [PDF, Excel (.xlsx), CSV, Old Excel (.xls), Other]
+    validations:
+      required: true
+  - type: textarea
+    id: layout
+    attributes:
+      label: Column headings and one made-up example row
+      description: Copy the headings exactly, then type one fake row in the same shape.
+      placeholder: |
+        Txn Date | Value Date | Description | Ref No | Debit | Credit | Balance
+        01 Mar 2026 | 01 Mar 2026 | UPI/DR/123456789012/SOME SHOP/... | 1234 | 150.00 | | 10,000.00
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      placeholder: e.g. "Couldn't find transactions", or the totals were wrong
