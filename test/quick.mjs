@@ -1,40 +1,176 @@
-import { fromLines, fromTable } from '../src/wraps/upi/parse/common.js';
+// Unit tests for the statement parsers, merchant names and stats. Run with `npm test`.
+// Each test fails loudly when the result is wrong; no browser needed.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { fromLines, fromTable, findDate, findTime, findAmounts } from '../src/wraps/upi/parse/common.js';
 import { parseCsv } from '../src/wraps/upi/parse/csv.js';
 import { computeStats } from '../src/wraps/upi/stats.js';
 import { sampleTransactions } from '../src/wraps/upi/sample.js';
 import { merchantOf } from '../src/wraps/upi/merchant.js';
 
-const csv = `Date,Narration,Chq./Ref.No.,Value Dt,Withdrawal Amt.,Deposit Amt.,Closing Balance
+// Local calendar date as 'YYYY-MM-DD', so tests don't depend on the machine's timezone.
+const ymd = (d) =>
+  `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+const brief = (txns) => txns.map((t) => [ymd(t.date), t.time, t.amount, t.type]);
+
+test('CSV bank export: debit/credit columns, quoted amounts with commas', () => {
+  const csv = `Date,Narration,Chq./Ref.No.,Value Dt,Withdrawal Amt.,Deposit Amt.,Closing Balance
 01/03/26,UPI-SWIGGY-swiggy@ybl-YESB0YBLUPI-606012345678-PAYMENT,0000606012345678,01/03/26,452.00,,12548.00
 01/03/26,UPI-RAGHU TEA STALL-q123456@ybl-YESB0YBLUPI-606012345679-UPI,0000606012345679,01/03/26,15.00,,12533.00
 02/03/26,NEFT CR-ACME TECH-SALARY,N123,02/03/26,,"85,000.00","97,533.00"
 03/03/26,UPI-ZOMATO LTD-zomato@hdfcbank-HDFC0000001-606012345680-PAY,0000606012345680,03/03/26,"1,210.50",,"96,322.50"`;
-console.log(fromTable(parseCsv(csv)));
+  const txns = fromTable(parseCsv(csv));
+  assert.deepEqual(brief(txns), [
+    ['2026-03-01', null, 452, 'debit'],
+    ['2026-03-01', null, 15, 'debit'],
+    ['2026-03-02', null, 85000, 'credit'],
+    ['2026-03-03', null, 1210.5, 'debit'],
+  ]);
+  assert.equal(txns[1].narration, 'UPI-RAGHU TEA STALL-q123456@ybl-YESB0YBLUPI-606012345679-UPI');
+});
 
-const lines = [
-  'Txn Date  Value Date  Description  Ref No./Cheque No.  Debit  Credit  Balance',
-  '1 Mar 2026  1 Mar 2026  TO TRANSFER-UPI/DR/606012345678/SWIGGY/YESB/swiggy@ybl/Payment  TRANSFER TO 4897  452.00   12,548.00',
-  '2 Mar 2026  2 Mar 2026  BY TRANSFER-NEFT*ACME TECH*SALARY  TRANSFER FROM 1234   85,000.00  97,548.00',
-  '3 Mar 2026  3 Mar 2026  TO TRANSFER-UPI/DR/606012345680/RAMESH',
-  'TEA STALL/KKBK/q99@ybl/UPI  15.00   97,533.00',
-];
-console.log(fromLines(lines));
-const pp = [
-  'Date  Transaction Details  Type  Amount',
-  'Dec 05, 2025  Paid to Swiggy  DEBIT  ₹452',
-  '10:32 pm  Transaction ID T2512052232',
-  'Dec 06, 2025  Received from Priya S  CREDIT  ₹1,200',
-  '11:05 am',
-  'Dec 07, 2025  Paid to Raghu Tea Stall  DEBIT  ₹15',
-  '01:15 am',
-];
-console.log(fromLines(pp));
-const s = computeStats(sampleTransactions());
-console.log(JSON.stringify({ ...s, biggest: s.biggest.name, smallest: undefined }, null, 1).slice(0, 2500));
-for (const n of [
-  'UPI/DR/412345678901/SRI SAI DARSHINI/ICIC/q1@ybl/UPI',
-  'POS 412345XXXXXX1234 DMART AVENUE',
-  'UPI-RAJESH KUMAR-rajesh.k@okaxis-UTIB0001-123456789012-NA',
-  'ATM WDL 12345 BANGALORE',
-])
-  console.log(n, '->', merchantOf(n));
+test('PDF-style bank lines: running balance decides debit vs credit, wrapped narration joins', () => {
+  const lines = [
+    'Txn Date  Value Date  Description  Ref No./Cheque No.  Debit  Credit  Balance',
+    '1 Mar 2026  1 Mar 2026  TO TRANSFER-UPI/DR/606012345678/SWIGGY/YESB/swiggy@ybl/Payment  TRANSFER TO 4897  452.00   12,548.00',
+    '2 Mar 2026  2 Mar 2026  BY TRANSFER-NEFT*ACME TECH*SALARY  TRANSFER FROM 1234   85,000.00  97,548.00',
+    '3 Mar 2026  3 Mar 2026  TO TRANSFER-UPI/DR/606012345680/RAMESH',
+    'TEA STALL/KKBK/q99@ybl/UPI  15.00   97,533.00',
+  ];
+  const txns = fromLines(lines);
+  assert.deepEqual(brief(txns), [
+    ['2026-03-01', null, 452, 'debit'],
+    ['2026-03-02', null, 85000, 'credit'],
+    ['2026-03-03', null, 15, 'debit'],
+  ]);
+  assert.match(txns[2].narration, /RAMESH TEA STALL/);
+  assert.equal(merchantOf(txns[2].narration).name, 'Ramesh Tea Stall');
+});
+
+test('Newest-first statements are read in the right order', () => {
+  const lines = [
+    '03/03/2026  UPI/DR/1/RAPIDO/AXIS/rapido@axisbank  95.00  1,860.00',
+    '02/03/2026  UPI/DR/2/SWIGGY/YESB/swiggy@ybl  45.00  1,955.00',
+    '01/03/2026  NEFT CR SALARY  1,000.00  2,000.00',
+  ];
+  assert.deepEqual(brief(fromLines(lines)), [
+    ['2026-03-01', null, 1000, 'credit'],
+    ['2026-03-02', null, 45, 'debit'],
+    ['2026-03-03', null, 95, 'debit'],
+  ]);
+});
+
+test('UPI app statement: Paid to / Received from, times on the next line', () => {
+  const lines = [
+    'Date  Transaction Details  Type  Amount',
+    'Dec 05, 2025  Paid to Swiggy  DEBIT  ₹452',
+    '10:32 pm  Transaction ID T2512052232',
+    'Dec 06, 2025  Received from Priya S  CREDIT  ₹1,200',
+    '11:05 am',
+    'Dec 07, 2025  Paid to Raghu Tea Stall  DEBIT  ₹15',
+    '01:15 am',
+  ];
+  const txns = fromLines(lines);
+  assert.deepEqual(brief(txns), [
+    ['2025-12-05', '22:32', 452, 'debit'],
+    ['2025-12-06', '11:05', 1200, 'credit'],
+    ['2025-12-07', '01:15', 15, 'debit'],
+  ]);
+  assert.equal(merchantOf(txns[0].narration).name, 'Swiggy');
+});
+
+test('Dates: day first, several formats, impossible dates rejected', () => {
+  const d = (s) => (findDate(s) ? ymd(findDate(s).date) : null);
+  assert.equal(d('14/03/2026'), '2026-03-14');
+  assert.equal(d('04/03/26'), '2026-03-04'); // 4 March, not 3 April
+  assert.equal(d('2026-03-14'), '2026-03-14');
+  assert.equal(d('14-Mar-2026'), '2026-03-14');
+  assert.equal(d('14 September 2026'), '2026-09-14');
+  assert.equal(d('Mar 14, 2026'), '2026-03-14');
+  assert.equal(d('31/02/2026'), null);
+  assert.equal(d('no date here'), null);
+});
+
+test('Times: 12/24 hour, and a money amount is not a time', () => {
+  assert.equal(findTime('10:32 pm').time, '22:32');
+  assert.equal(findTime('12:05 am').time, '00:05');
+  assert.equal(findTime('12:05 pm').time, '12:05');
+  assert.equal(findTime('23:59:01').time, '23:59');
+  assert.equal(findTime('10.15 am').time, '10:15');
+  assert.equal(findTime('paid 15.00'), null);
+});
+
+test('Amounts: reference numbers are not money, Dr/Cr marks are read', () => {
+  const vals = (s) => findAmounts(s).map((a) => [a.value, a.side]);
+  assert.deepEqual(vals('UPI 412345678901 paid'), []);
+  assert.deepEqual(vals('₹452'), [[452, null]]);
+  assert.deepEqual(vals('Rs. 1,20,000.50'), [[120000.5, null]]);
+  assert.deepEqual(vals('452.00 Dr'), [[452, 'dr']]);
+  assert.deepEqual(vals('1,200.00 (Cr)'), [[1200, 'cr']]);
+});
+
+test('CSV reader: quotes, escaped quotes, semicolons, blank lines', () => {
+  assert.deepEqual(parseCsv('a;b\n"x;1";"say ""hi"""\n\n'), [
+    ['a', 'b'],
+    ['x;1', 'say "hi"'],
+  ]);
+});
+
+test('Merchant names and categories', () => {
+  const cases = [
+    ['UPI/DR/412345678901/SRI SAI DARSHINI/ICIC/q1@ybl/UPI', 'Sri Sai Darshini', 'eatout'],
+    ['POS 412345XXXXXX1234 DMART AVENUE', 'DMart', 'shopping'],
+    ['UPI-RAJESH KUMAR-rajesh.k@okaxis-UTIB0001-123456789012-NA', 'Rajesh Kumar', 'other'],
+    ['ATM WDL 12345 BANGALORE', 'ATM cash', 'cash'],
+    ['UPI-SWIGGY-swiggy@ybl-YESB0YBLUPI-606012345678-PAYMENT', 'Swiggy', 'food'],
+    ['UPI/DR/1/INSTAMART/YESB/x@ybl', 'Swiggy Instamart', 'quick'],
+    ['Paid to Raghu Tea Stall', 'Raghu Tea Stall', 'chai'],
+  ];
+  for (const [narration, name, category] of cases) {
+    assert.deepEqual(merchantOf(narration), { name, category }, narration);
+  }
+});
+
+test('Stats for the 2025 sample year', () => {
+  const s = computeStats(sampleTransactions(2025));
+  assert.equal(ymd(s.from), '2025-01-01');
+  assert.equal(ymd(s.to), '2025-12-31');
+  assert.equal(s.days, 365);
+  assert.equal(s.payments, 1953);
+  assert.equal(s.received, 30);
+  assert.equal(s.spent, 675523);
+  assert.deepEqual(
+    s.topByCount.map((m) => [m.name, m.count]),
+    [
+      ['Raghu Tea Stall', 389],
+      ['Swiggy', 250],
+      ['Rapido', 207],
+      ['Sri Sai Darshini', 160],
+      ['Namma Metro', 157],
+    ]
+  );
+  assert.equal(s.chai.count, 389);
+  assert.equal(s.food.count, 394);
+  assert.equal(s.late.count, 66);
+  assert.equal(s.late.top, 'Zomato');
+  assert.deepEqual([s.biggest.name, s.biggest.amount, ymd(s.biggest.date)], ['Flipkart', 24999, '2025-10-18']);
+  assert.equal(ymd(s.topMonth), '2025-10-01');
+  assert.equal(s.topWeekday, 'Saturday');
+  assert.equal(s.persona.id, 'delivery');
+});
+
+test('Stats: no payments out means no story', () => {
+  const credit = { date: new Date(2026, 0, 1), time: null, amount: 100, type: 'credit', narration: 'SALARY' };
+  assert.equal(computeStats([credit]), null);
+});
+
+test('Personality: late-night spending wins over everything else', () => {
+  const txns = Array.from({ length: 20 }, (_, i) => ({
+    date: new Date(2026, 0, 1 + i),
+    time: i < 5 ? '01:30' : '14:00',
+    amount: 400,
+    type: 'debit',
+    narration: 'UPI/DR/1/SWIGGY/YESB/swiggy@ybl',
+  }));
+  assert.equal(computeStats(txns).persona.id, 'midnight');
+});
