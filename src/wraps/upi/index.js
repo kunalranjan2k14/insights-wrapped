@@ -142,7 +142,7 @@ export function mount(error) {
         </details>
       </section>
 
-      <p class="footer">Made by <a href="https://kunalranjan2k14.github.io/" target="_blank" rel="noopener">Kunal Ranjan</a>. Not affiliated with NPCI or any bank or app.</p>
+      <p class="footer">Made by <a href="https://kunalranjan2k14.github.io/" target="_blank" rel="noopener">Kunal Ranjan</a> with contributions from <a href="https://archismandinda.github.io/" target="_blank" rel="noopener">Archisman Dinda</a>. Not affiliated with NPCI or any bank or app.</p>
     </main>`;
 
   app.querySelector('#file').addEventListener('change', (ev) => {
