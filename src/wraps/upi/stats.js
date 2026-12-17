@@ -110,7 +110,7 @@ export function computeStats(txns) {
   return stats;
 }
 
-const PERSONAS = [
+export const PERSONAS = [
   {
     id: 'midnight',
     test: (s) => s.hasTimes && s.late.share >= 0.12,
@@ -149,12 +149,13 @@ const PERSONAS = [
   },
 ];
 
+// Everyone who matches no rule above.
+export const DEFAULT_PERSONA = {
+  id: 'steady',
+  name: 'The Steady Scanner',
+  line: 'Consistent, sensible, and quietly running the economy.',
+};
+
 function persona(s) {
-  return (
-    PERSONAS.find((p) => p.test(s)) || {
-      id: 'steady',
-      name: 'The Steady Scanner',
-      line: 'Consistent, sensible, and quietly running the economy.',
-    }
-  );
+  return PERSONAS.find((p) => p.test(s)) || DEFAULT_PERSONA;
 }

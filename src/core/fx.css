@@ -1,30 +1,28 @@
-/* Motion layer: drifting aurora light, blur-in text, glowing borders.
-   Everything here is transform/opacity/filter on composited layers, and all of it
-   switches off under prefers-reduced-motion (see the end of style.css). */
+/* Motion layer for Bazaar pop: wobbling poster shapes, words that pop in like stickers,
+   bouncing loaders. Transform/opacity only, and all of it switches off under
+   prefers-reduced-motion (see the end of this file and of style.css). */
 
-@property --angle {
-  syntax: '<angle>';
-  initial-value: 0deg;
-  inherits: true;
-}
-
-/* ---------- Film grain (static, adds depth to flat colour) ---------- */
+/* ---------- Halftone dots over a card's flat colour ---------- */
 
 .grain {
   position: absolute;
   inset: 0;
   pointer-events: none;
-  z-index: 2;
-  opacity: 0.09;
-  mix-blend-mode: overlay;
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  z-index: 1;
+  background-image: radial-gradient(
+    circle,
+    color-mix(in srgb, var(--fg, #1a1033) 14%, transparent) 2px,
+    transparent 2.5px
+  );
+  background-size: 18px 18px;
 }
 
-/* ---------- Aurora: three soft light fields drifting slowly ---------- */
+/* ---------- Poster shapes: a disc, a tilted block and a ring, gently wobbling ----------
+   The markup is the shared AURORA (three <i>); colours come from --a1..--a3. */
 
 .aurora {
   position: absolute;
-  inset: -20%;
+  inset: 0;
   pointer-events: none;
   z-index: 0;
   overflow: hidden;
@@ -32,57 +30,52 @@
 
 .aurora i {
   position: absolute;
-  width: 75%;
-  aspect-ratio: 1;
-  border-radius: 50%;
-  opacity: 0.65;
-  will-change: transform;
-  animation: drift 18s ease-in-out infinite alternate;
+  border: 3px solid var(--ink, #1a1033);
+  animation: wobble 7s ease-in-out infinite alternate;
 }
 
 .aurora i:nth-child(1) {
-  left: -10%;
-  top: 5%;
-  background: radial-gradient(circle, var(--a1) 0%, transparent 65%);
+  width: 56%;
+  aspect-ratio: 1;
+  right: -26%;
+  bottom: 16%;
+  border-radius: 50%;
+  background: var(--a1);
 }
 
 .aurora i:nth-child(2) {
-  right: -15%;
-  top: 30%;
-  background: radial-gradient(circle, var(--a2) 0%, transparent 65%);
-  animation-duration: 23s;
-  animation-delay: -6s;
+  width: 36%;
+  aspect-ratio: 1;
+  left: -16%;
+  bottom: -4%;
+  background: var(--a2);
+  rotate: 18deg;
+  animation-duration: 9s;
+  animation-delay: -3s;
 }
 
 .aurora i:nth-child(3) {
-  left: 15%;
-  bottom: -10%;
-  background: radial-gradient(circle, var(--a3) 0%, transparent 65%);
-  animation-duration: 27s;
-  animation-delay: -12s;
+  width: 30%;
+  aspect-ratio: 1;
+  right: 8%;
+  bottom: -8%;
+  border-radius: 50%;
+  border: 14px solid var(--a3);
+  animation-duration: 11s;
+  animation-delay: -5s;
 }
 
-@keyframes drift {
-  0% {
-    transform: translate3d(0, 0, 0) scale(1);
-  }
-  33% {
-    transform: translate3d(12%, -8%, 0) scale(1.15);
-  }
-  66% {
-    transform: translate3d(-10%, 10%, 0) scale(0.92);
-  }
-  100% {
-    transform: translate3d(6%, 4%, 0) scale(1.08);
+@keyframes wobble {
+  to {
+    transform: translate(-10px, 14px) rotate(8deg) scale(1.06);
   }
 }
 
-/* Only the visible card's light moves. */
 .card:not(.active) .aurora i {
   animation-play-state: paused;
 }
 
-/* ---------- Words that arrive out of a blur ---------- */
+/* ---------- Words that pop in, one after another ---------- */
 
 .w {
   display: inline-block;
@@ -91,111 +84,66 @@
 
 .reveal .w {
   opacity: 0;
-  filter: blur(14px);
-  transform: translateY(0.35em);
-  animation: wordIn 0.9s cubic-bezier(0.2, 0.7, 0.1, 1) forwards;
-  animation-delay: calc(var(--d, 0s) + var(--i) * 0.055s);
+  transform: translateY(0.4em) scale(0.6) rotate(-8deg);
+  animation: wordIn 0.55s cubic-bezier(0.3, 1.6, 0.5, 1) forwards;
+  animation-delay: calc(var(--d, 0s) + var(--i) * 0.06s);
 }
 
 @keyframes wordIn {
   to {
     opacity: 1;
-    filter: blur(0);
     transform: none;
   }
 }
 
+/* Used for whole blocks (numbers, lists, buttons). Name kept from the old look. */
 .blur-in {
-  animation: blurIn 1s cubic-bezier(0.2, 0.7, 0.1, 1) both;
+  animation: popIn 0.6s cubic-bezier(0.3, 1.5, 0.5, 1) both;
   animation-delay: var(--d, 0s);
 }
 
-@keyframes blurIn {
+@keyframes popIn {
   from {
     opacity: 0;
-    filter: blur(18px);
-    transform: scale(0.94);
+    transform: scale(0.7) rotate(-4deg);
   }
   to {
     opacity: 1;
-    filter: blur(0);
-    transform: none;
   }
 }
 
-/* ---------- Gradient sweeping through text ---------- */
-
+/* Old gradient-text class: in Bazaar pop it's a solid accent colour. */
 .sweep {
-  background: linear-gradient(
-    100deg,
-    var(--s1, #ff7a1a),
-    var(--s2, #ff3d7f) 30%,
-    var(--s3, #b18cff) 55%,
-    var(--s1, #ff7a1a) 80%,
-    var(--s2, #ff3d7f)
-  );
-  background-size: 250% 100%;
-  -webkit-background-clip: text;
-  background-clip: text;
-  color: transparent;
-  animation: sweep 6s linear infinite;
+  color: var(--accent, var(--haldi));
 }
 
-.sweep.blur-in {
-  animation:
-    blurIn 1s cubic-bezier(0.2, 0.7, 0.1, 1) both,
-    sweep 6s linear infinite;
-  animation-delay: var(--d, 0s), 0s;
-}
-
-@keyframes sweep {
-  to {
-    background-position: -250% 0;
-  }
-}
-
-/* ---------- Glowing, rotating border (primary buttons, share preview) ----------
-   Layers, bottom to top: the element's own conic ring, a blurred copy of it
-   spilling outside as glow, then the solid fill inset by 2px. */
+/* ---------- Primary call to action: a sticker that wiggles now and then ---------- */
 
 .glow {
-  position: relative;
-  isolation: isolate;
-  background: conic-gradient(from var(--angle), #ff7a1a, #ff3d7f, #8b5cff, #4dc3ff, #c6ff4d, #ff7a1a) !important;
-  animation: spinAngle 4s linear infinite;
+  animation: wiggle 4s ease-in-out 2s infinite;
 }
 
-.glow::after {
-  content: '';
-  position: absolute;
-  inset: -4px;
-  border-radius: inherit;
-  background: conic-gradient(from var(--angle), #ff7a1a, #ff3d7f, #8b5cff, #4dc3ff, #c6ff4d, #ff7a1a);
-  filter: blur(16px);
-  opacity: 0.7;
-  z-index: -2;
+.glow.blur-in {
+  animation:
+    popIn 0.6s cubic-bezier(0.3, 1.5, 0.5, 1) both,
+    wiggle 4s ease-in-out 2s infinite;
+  animation-delay: var(--d, 0s), 2s;
 }
 
-.glow::before {
-  content: '';
-  position: absolute;
-  inset: 2px;
-  border-radius: inherit;
-  background: var(--fill, var(--paper));
-  z-index: -1;
-}
-
-.card .glow {
-  --fill: var(--ink);
-}
-
-.share-frame.glow::before {
-  display: none;
-}
-
-@keyframes spinAngle {
-  to {
-    --angle: 360deg;
+@keyframes wiggle {
+  0%,
+  86%,
+  100% {
+    rotate: 0deg;
+  }
+  89% {
+    rotate: -3deg;
+  }
+  92% {
+    rotate: 3deg;
+  }
+  95% {
+    rotate: -2deg;
   }
 }
 
@@ -205,129 +153,8 @@
   isolation: isolate;
 }
 
-.home::before {
-  display: none;
-}
-
-.home-aurora {
-  position: fixed;
-  inset: 0;
-  z-index: -1;
-  pointer-events: none;
-  --a1: rgba(255, 122, 26, 0.55);
-  --a2: rgba(255, 61, 127, 0.45);
-  --a3: rgba(107, 43, 255, 0.55);
-}
-
-.home-aurora .aurora {
-  inset: -10%;
-}
-
-.hero-title .year {
-  background: none;
-}
-
-.hero-title .year.sweep {
-  background: linear-gradient(100deg, #ff7a1a, #ff3d7f 30%, #b18cff 55%, #ff7a1a 80%, #ff3d7f);
-  background-size: 250% 100%;
-  -webkit-background-clip: text;
-  background-clip: text;
-}
-
-.privacy {
-  background: rgba(18, 12, 43, 0.45);
-  backdrop-filter: blur(14px) saturate(1.4);
-  -webkit-backdrop-filter: blur(14px) saturate(1.4);
-}
-
-/* A fanned stack of three sample cards that shuffles itself. */
-.deck {
-  position: relative;
-  height: 300px;
-  margin: 8px 0 4px;
-  perspective: 900px;
-}
-
-.deck .mini {
-  position: absolute;
-  left: 50%;
-  top: 0;
-  width: 170px;
-  height: 290px;
-  margin-left: -85px;
-  border-radius: 22px;
-  padding: 18px 16px;
-  overflow: hidden;
-  background: var(--bg);
-  color: var(--fg);
-  box-shadow:
-    0 24px 60px rgba(0, 0, 0, 0.45),
-    0 0 0 1px rgba(255, 255, 255, 0.08) inset;
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  transition:
-    transform 0.9s cubic-bezier(0.2, 0.8, 0.2, 1),
-    opacity 0.9s,
-    filter 0.9s;
-  will-change: transform;
-}
-
-.deck .mini > *:not(.aurora) {
-  position: relative;
-  z-index: 1;
-}
-
-.deck .mini .aurora i {
-  opacity: 0.8;
-}
-
-.deck .mini .k {
-  font: 700 10px/1.2 var(--display);
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: var(--accent);
-}
-
-.deck .mini .b {
-  font: 800 46px/0.9 var(--display);
-  letter-spacing: -0.04em;
-}
-
-.deck .mini .b.n {
-  font-size: 30px;
-  line-height: 0.95;
-}
-
-.deck .mini .l {
-  font-size: 12px;
-  font-weight: 600;
-  line-height: 1.35;
-}
-
-.deck .mini .tag {
-  margin-top: auto;
-  font-size: 9px;
-  opacity: 0.6;
-}
-
-.deck .mini[data-pos='0'] {
-  transform: translateX(0) translateZ(0) rotate(0deg);
-  z-index: 3;
-}
-.deck .mini[data-pos='1'] {
-  transform: translateX(78px) translateZ(-90px) rotateY(-18deg) rotate(6deg);
-  z-index: 2;
-  filter: brightness(0.7);
-}
-.deck .mini[data-pos='2'] {
-  transform: translateX(-78px) translateZ(-90px) rotateY(18deg) rotate(-6deg);
-  z-index: 1;
-  filter: brightness(0.7);
-}
-
 .deck-wrap {
-  animation: float 6s ease-in-out infinite;
+  animation: float 5s ease-in-out infinite;
 }
 
 @keyframes float {
@@ -336,122 +163,98 @@
   }
 }
 
-/* ---------- Loading: a breathing orb of light ---------- */
+/* ---------- Loading: three bouncing balls ---------- */
 
 .orb {
-  position: relative;
-  width: 132px;
-  height: 132px;
-  margin: 0 auto 28px;
+  display: flex;
+  justify-content: center;
+  gap: 14px;
+  height: 90px;
+  align-items: flex-end;
+  margin-bottom: 26px;
 }
 
 .orb i {
-  position: absolute;
-  inset: 0;
+  width: 34px;
+  height: 34px;
   border-radius: 50%;
-  background: conic-gradient(from var(--angle), #ff7a1a, #ff3d7f, #8b5cff, #4dc3ff, #ff7a1a);
-  animation:
-    spinAngle 2.4s linear infinite,
-    breathe 2.4s ease-in-out infinite;
-}
-
-.orb i:nth-child(1) {
-  filter: blur(26px);
-  opacity: 0.9;
+  border: 3px solid var(--ink);
+  background: var(--rani);
+  animation: bounce 0.9s cubic-bezier(0.3, 0, 0.6, 1) infinite alternate;
 }
 
 .orb i:nth-child(2) {
-  inset: 18px;
-  filter: blur(6px);
+  background: var(--auto);
+  animation-delay: 0.15s;
 }
 
 .orb i:nth-child(3) {
-  inset: 30px;
-  background: #120c2b;
-  animation: none;
+  background: var(--sky);
+  animation-delay: 0.3s;
 }
 
-@keyframes breathe {
-  50% {
-    transform: scale(1.12);
+@keyframes bounce {
+  to {
+    transform: translateY(-52px);
   }
 }
 
-.loading .status {
-  min-height: 1.4em;
-}
-
 .loading .status .w {
-  animation-delay: calc(var(--i) * 0.04s);
+  animation-delay: calc(var(--i) * 0.05s);
 }
 
-/* ---------- Story transitions ---------- */
+/* ---------- Story transitions: cards slap in like posters ---------- */
 
 .card {
   visibility: visible !important;
   opacity: 0;
-  transform: scale(1.06);
-  filter: blur(10px);
+  transform: translateX(14%) rotate(4deg) scale(0.96);
   transition:
-    opacity 0.65s ease,
-    transform 0.9s cubic-bezier(0.2, 0.8, 0.2, 1),
-    filter 0.65s ease;
+    opacity 0.35s ease,
+    transform 0.55s cubic-bezier(0.3, 1.3, 0.5, 1);
   pointer-events: none;
 }
 
 .card.active {
   opacity: 1;
   transform: none;
-  filter: none;
   pointer-events: auto;
 }
 
 .card.leaving-back {
-  transform: scale(0.94);
-}
-
-.card .big[data-count] {
-  text-shadow: 0 0 40px color-mix(in srgb, var(--accent) 45%, transparent);
-}
-
-.bars span.now i {
-  width: 100%;
-  background: linear-gradient(90deg, #fff, var(--bar, #ffd23f), #fff);
-  background-size: 200% 100%;
-  animation:
-    barFill 0.6s cubic-bezier(0.2, 0.8, 0.2, 1) both,
-    sweep 2.4s linear infinite;
-}
-
-@keyframes barFill {
-  from {
-    width: 0;
-  }
+  transform: translateX(-14%) rotate(-4deg) scale(0.96);
 }
 
 .persona-name {
-  --s1: #fff8ec;
-  --s2: #fff1c1;
-  --s3: #ffd0e6;
-  filter: drop-shadow(0 6px 30px rgba(255, 241, 193, 0.35));
+  color: var(--paper) !important;
+  text-shadow:
+    5px 5px 0 var(--ink),
+    9px 9px 0 var(--accent);
 }
 
+/* Share preview: a sticker-framed image that tilts a little. */
 .share-frame {
+  position: relative;
   align-self: center;
+  width: min(46%, 190px);
+  border: var(--line);
   border-radius: 18px;
-  width: min(62%, 240px);
+  box-shadow: var(--shadow);
+  transform: rotate(-2deg);
+  overflow: hidden;
+  background: var(--paper);
 }
 
 .share-frame .share-preview {
   width: 100%;
+  aspect-ratio: 9 / 16;
   display: block;
-  border-radius: 16px;
+  object-fit: cover;
 }
 
 .share-frame .shine {
   position: absolute;
   inset: 0;
-  border-radius: 16px;
   overflow: hidden;
   pointer-events: none;
 }
@@ -461,9 +264,9 @@
   position: absolute;
   top: -20%;
   bottom: -20%;
-  width: 40%;
+  width: 30%;
   left: -60%;
-  background: linear-gradient(100deg, transparent, rgba(255, 255, 255, 0.55), transparent);
+  background: rgba(255, 255, 255, 0.5);
   transform: skewX(-18deg);
   animation: shine 3.6s ease-in-out 1.2s infinite;
 }
@@ -478,22 +281,22 @@
   }
 }
 
-/* Tap ripple */
+/* Tap ripple: a quick ink ring. */
 .ripple {
   position: absolute;
-  width: 18px;
-  height: 18px;
-  margin: -9px 0 0 -9px;
+  width: 20px;
+  height: 20px;
+  margin: -10px 0 0 -10px;
   border-radius: 50%;
+  border: 3px solid currentColor;
   pointer-events: none;
   z-index: 4;
-  background: radial-gradient(circle, rgba(255, 255, 255, 0.55), transparent 70%);
-  animation: ripple 0.7s ease-out forwards;
+  animation: ripple 0.5s ease-out forwards;
 }
 
 @keyframes ripple {
   to {
-    transform: scale(14);
+    transform: scale(5);
     opacity: 0;
   }
 }
@@ -501,26 +304,21 @@
 @media (prefers-reduced-motion: reduce) {
   .card {
     transition: none;
-    filter: none;
+    transform: none;
+  }
+  .card.leaving-back {
     transform: none;
   }
   .reveal .w {
     opacity: 1;
-    filter: none;
     transform: none;
   }
   .aurora i,
   .glow,
-  .sweep,
   .deck-wrap,
+  .orb i,
+  .airplane svg,
   .share-frame .shine::after {
     animation: none !important;
   }
-}
-
-.glow.blur-in {
-  animation:
-    blurIn 1s cubic-bezier(0.2, 0.7, 0.1, 1) both,
-    spinAngle 4s linear infinite;
-  animation-delay: var(--d, 0s), 0s;
 }

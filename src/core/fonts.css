@@ -1,0 +1,48 @@
+/* Bazaar pop type: Anton for posters, Baloo 2 for everything else.
+   Bundled from @fontsource (no CDNs). The Latin files have no ₹ sign, so ₹ alone
+   comes from Baloo 2's Devanagari file via unicode-range. */
+
+@font-face {
+  font-family: 'Anton';
+  font-weight: 400;
+  font-display: swap;
+  src: url('../../node_modules/@fontsource/anton/files/anton-latin-400-normal.woff2') format('woff2');
+}
+
+@font-face {
+  font-family: 'Baloo 2';
+  font-weight: 500;
+  font-display: swap;
+  src: url('../../node_modules/@fontsource/baloo-2/files/baloo-2-latin-500-normal.woff2') format('woff2');
+}
+
+@font-face {
+  font-family: 'Baloo 2';
+  font-weight: 600;
+  font-display: swap;
+  src: url('../../node_modules/@fontsource/baloo-2/files/baloo-2-latin-600-normal.woff2') format('woff2');
+}
+
+@font-face {
+  font-family: 'Baloo 2';
+  font-weight: 800;
+  font-display: swap;
+  src: url('../../node_modules/@fontsource/baloo-2/files/baloo-2-latin-800-normal.woff2') format('woff2');
+}
+
+/* ₹ for every weight, and for Anton headlines (Anton has no ₹ either). */
+@font-face {
+  font-family: 'Baloo 2';
+  font-weight: 500 800;
+  font-display: swap;
+  unicode-range: U+20B9;
+  src: url('../../node_modules/@fontsource/baloo-2/files/baloo-2-devanagari-800-normal.woff2') format('woff2');
+}
+
+@font-face {
+  font-family: 'Anton';
+  font-weight: 400;
+  font-display: swap;
+  unicode-range: U+20B9;
+  src: url('../../node_modules/@fontsource/baloo-2/files/baloo-2-devanagari-800-normal.woff2') format('woff2');
+}

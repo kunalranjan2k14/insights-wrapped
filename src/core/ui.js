@@ -3,9 +3,12 @@ import { escapeHtml as e } from './format.js';
 
 export const app = document.getElementById('app');
 
-export const LOCK = `<svg width="22" height="22" viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="4" y="10" width="16" height="11" rx="3" stroke="#c6ff4d" stroke-width="2"/><path d="M8 10V7a4 4 0 1 1 8 0v3" stroke="#c6ff4d" stroke-width="2"/><circle cx="12" cy="15.5" r="1.6" fill="#c6ff4d"/></svg>`;
 export const CLOSE = `<svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>`;
 export const AURORA = '<div class="aurora" aria-hidden="true"><i></i><i></i><i></i></div>';
+// Halftone page background with three poster shapes, and festive paper flags.
+export const HOME_BG = '<div class="home-bg" aria-hidden="true"><i></i><i></i><i></i></div>';
+export const BUNTING = `<div class="bunting" aria-hidden="true">${'<i></i>'.repeat(16)}</div>`;
+export const PLANE = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 15.5v-2l-8-5V3.6a1.6 1.6 0 0 0-3.2 0v4.9l-8 5v2l8-2.5v5.1l-2.3 1.7V21l3.9-1.1 3.9 1.1v-1.2L13 18.1V13l8 2.5Z" fill="currentColor" stroke="#1a1033" stroke-width="1.2" stroke-linejoin="round"/></svg>`;
 
 export const reduced = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
@@ -60,7 +63,7 @@ export function showToast(text) {
 // Full-screen loading orb with status lines that change every 1.4 s.
 export function showLoading(steps) {
   clearScreenTimers();
-  app.innerHTML = `<div class="home-aurora">${AURORA}<div class="grain"></div></div>
+  app.innerHTML = `${HOME_BG}
     <div class="loading" role="status"><div><div class="orb" aria-hidden="true"><i></i><i></i><i></i></div><p class="status"></p></div></div>`;
   const p = app.querySelector('.status');
   let k = 0;

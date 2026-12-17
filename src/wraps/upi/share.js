@@ -6,59 +6,97 @@ import { roundRect, wrap, fitText } from '../../core/canvas.js';
 // but not how much they spent.
 export async function drawShareCard(s) {
   await Promise.all([
-    document.fonts.load('800 120px "Bricolage Grotesque"'),
-    document.fonts.load('700 40px "Bricolage Grotesque"'),
-    document.fonts.load('600 40px "Inter"'),
-    document.fonts.load('400 40px "Inter"'),
+    document.fonts.load('400 120px "Anton"'),
+    document.fonts.load('800 40px "Baloo 2"'),
+    document.fonts.load('600 40px "Baloo 2"'),
   ]).catch(() => {});
 
   const W = 1080;
   const H = 1920;
+  const INK = '#1a1033';
+  const PAPER = '#fff6e0';
+  const DISPLAY = '"Anton", Impact, sans-serif';
+  const BODY = '"Baloo 2", sans-serif';
   const c = document.createElement('canvas');
   c.width = W;
   c.height = H;
   const g = c.getContext('2d');
 
-  // Background
-  const bg = g.createLinearGradient(0, 0, W * 0.6, H);
-  bg.addColorStop(0, '#ff7a1a');
-  bg.addColorStop(0.45, '#ff3d7f');
-  bg.addColorStop(1, '#6b2bff');
-  g.fillStyle = bg;
+  // Haldi-yellow poster with halftone dots
+  g.fillStyle = '#ffd23f';
   g.fillRect(0, 0, W, H);
+  g.fillStyle = 'rgba(255,90,54,0.28)';
+  for (let y = 18; y < H; y += 36) for (let x = 18; x < W; x += 36) g.fillRect(x - 2, y - 2, 4, 4);
 
-  // Soft blobs
-  const blob = (x, y, r, color) => {
-    const rg = g.createRadialGradient(x, y, 0, x, y, r);
-    rg.addColorStop(0, color);
-    rg.addColorStop(1, 'rgba(255,255,255,0)');
-    g.fillStyle = rg;
-    g.fillRect(x - r, y - r, r * 2, r * 2);
+  // Poster shapes with ink outlines
+  g.lineWidth = 8;
+  g.strokeStyle = INK;
+  const disc = (x, y, r, fill) => {
+    g.beginPath();
+    g.arc(x, y, r, 0, Math.PI * 2);
+    g.fillStyle = fill;
+    g.fill();
+    g.stroke();
   };
-  blob(900, 260, 420, 'rgba(255,241,193,0.45)');
-  blob(120, 1500, 520, 'rgba(18,12,43,0.35)');
+  disc(1010, 150, 200, '#ff3d7f');
+  disc(1020, 1900, 120, '#4dc3ff');
+  g.save();
+  g.translate(1100, 820);
+  g.rotate(0.38);
+  g.fillStyle = '#00b386';
+  g.fillRect(-120, -120, 240, 240);
+  g.strokeRect(-120, -120, 240, 240);
+  g.restore();
 
   const pad = 88;
   const year = s.to.getFullYear();
-  g.fillStyle = '#fff8ec';
   g.textBaseline = 'alphabetic';
 
-  // Brand line
-  g.font = '700 40px "Bricolage Grotesque", sans-serif';
-  roundRect(g, pad, 120, 26, 26, 8, '#fff8ec');
-  g.fillText(`UPI WRAPPED ${year}`, pad + 44, 145);
+  // Sticker: brand line
+  const sticker = (text, x, y, fill, color, angle) => {
+    g.save();
+    g.translate(x, y);
+    g.rotate(angle);
+    g.font = `800 40px ${BODY}`;
+    const w = g.measureText(text).width + 56;
+    roundRect(g, 6, 6, w, 76, 38, INK);
+    roundRect(g, 0, 0, w, 76, 38, fill);
+    g.lineWidth = 6;
+    g.strokeStyle = INK;
+    g.stroke();
+    g.fillStyle = color;
+    g.fillText(text, 28, 52);
+    g.restore();
+  };
+  sticker(`UPI WRAPPED ${year}`, pad, 110, PAPER, INK, -0.03);
+  sticker('MY UPI PERSONALITY', pad, 300, INK, '#ffd23f', 0.02);
 
-  // Persona
-  g.font = '600 40px "Inter", sans-serif';
-  g.globalAlpha = 0.85;
-  g.fillText('My UPI personality', pad, 330);
-  g.globalAlpha = 1;
-  g.font = '800 128px "Bricolage Grotesque", sans-serif';
-  let y = wrap(g, s.persona.name, pad, 470, W - pad * 2, 122);
-  g.font = '400 42px "Inter", sans-serif';
-  y = wrap(g, s.persona.line, pad, y + 96, W - pad * 2, 58);
+  // Persona: big poster letters with a hard pink-and-ink shadow
+  g.font = `400 150px ${DISPLAY}`;
+  const name = s.persona.name.toUpperCase();
+  const lines = [];
+  let line = '';
+  for (const w of name.split(' ')) {
+    const t = line ? `${line} ${w}` : w;
+    if (g.measureText(t).width > W - pad * 2 && line) {
+      lines.push(line);
+      line = w;
+    } else line = t;
+  }
+  lines.push(line);
+  let y = 560;
+  for (const l of lines) {
+    g.fillStyle = '#ff3d7f';
+    g.fillText(l, pad + 12, y + 12);
+    g.fillStyle = INK;
+    g.fillText(l, pad, y);
+    y += 150;
+  }
+  g.fillStyle = INK;
+  g.font = `600 46px ${BODY}`;
+  y = wrap(g, s.persona.line, pad, y + 10, W - pad * 2, 60);
 
-  // Stat tiles
+  // Stat tiles: paper stickers with ink outlines and hard shadows
   const tiles = [];
   tiles.push(['Payments', num(s.payments)]);
   if (s.topByCount[0]) tiles.push(['My #1', s.topByCount[0].name]);
@@ -67,31 +105,33 @@ export async function drawShareCard(s) {
   else if (s.hasTimes && s.late.count >= 3) tiles.push(['After 11 pm', num(s.late.count)]);
   else tiles.push(['Places paid', num(s.uniqueMerchants)]);
 
-  const top = Math.max(y + 110, 900);
-  const gap = 28;
+  const top = Math.max(y + 90, 1000);
+  const gap = 34;
   const tw = (W - pad * 2 - gap) / 2;
   const th = 250;
   tiles.slice(0, 4).forEach(([label, value], i) => {
     const x = pad + (i % 2) * (tw + gap);
     const ty = top + Math.floor(i / 2) * (th + gap);
-    roundRect(g, x, ty, tw, th, 36, 'rgba(18,12,43,0.28)');
-    g.fillStyle = '#fff1c1';
-    g.font = '600 34px "Inter", sans-serif';
-    g.fillText(label.toUpperCase(), x + 36, ty + 70);
-    g.fillStyle = '#fff8ec';
-    fitText(g, value, x + 36, ty + 190, tw - 72, 104, '800', '"Bricolage Grotesque", sans-serif');
+    roundRect(g, x + 10, ty + 10, tw, th, 34, INK);
+    roundRect(g, x, ty, tw, th, 34, PAPER);
+    g.lineWidth = 7;
+    g.strokeStyle = INK;
+    g.stroke();
+    g.fillStyle = '#ff3d7f';
+    g.font = `800 34px ${BODY}`;
+    g.fillText(label.toUpperCase(), x + 34, ty + 70);
+    g.fillStyle = INK;
+    fitText(g, value.toUpperCase(), x + 34, ty + 200, tw - 68, 112, '400', DISPLAY);
   });
 
   // Footer
-  g.fillStyle = '#fff8ec';
-  g.font = '700 46px "Bricolage Grotesque", sans-serif';
-  g.fillText('Make yours →', pad, H - 210);
-  g.font = '600 40px "Inter", sans-serif';
-  g.fillText(SITE_URL, pad, H - 150);
-  g.globalAlpha = 0.75;
-  g.font = '400 32px "Inter", sans-serif';
-  g.fillText('Runs on your phone. Your statement is never uploaded.', pad, H - 96);
-  g.globalAlpha = 1;
+  g.fillStyle = INK;
+  g.font = `400 64px ${DISPLAY}`;
+  g.fillText('MAKE YOURS →', pad, H - 220);
+  g.font = `800 40px ${BODY}`;
+  g.fillText(SITE_URL, pad, H - 156);
+  g.font = `600 32px ${BODY}`;
+  g.fillText('Runs on your phone. Your statement is never uploaded.', pad, H - 100);
 
   return new Promise((resolve) => c.toBlob((b) => resolve(b), 'image/png'));
 }

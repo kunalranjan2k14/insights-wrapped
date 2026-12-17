@@ -98,8 +98,7 @@ function go(i) {
   });
   choreograph(cards[i]);
   const style = getComputedStyle(cards[i]);
-  app.querySelector('.close').style.color = style.getPropertyValue('--fg').trim() || '#fff';
-  app.querySelector('.bars').style.setProperty('--bar', style.getPropertyValue('--accent').trim());
+  app.querySelector('.bars').style.setProperty('--barbg', style.getPropertyValue('--fg').trim());
   app.querySelectorAll('.bars span').forEach((b, k) => {
     b.className = k < i ? 'done' : k === i ? 'now' : '';
   });

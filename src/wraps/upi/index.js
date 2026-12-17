@@ -1,14 +1,16 @@
 // UPI Wrapped: the home screen, reading statements, and starting the story.
 import { parseStatement, PasswordNeeded, UnsupportedFile } from './parse/index.js';
-import { computeStats } from './stats.js';
+import { computeStats, PERSONAS, DEFAULT_PERSONA } from './stats.js';
 import { buildCards } from './cards.js';
 import { drawShareCard } from './share.js';
 import { sampleTransactions } from './sample.js';
-import { num, rupees, escapeHtml as e } from '../../core/format.js';
+import { num, rupees, escapeHtml as e, wrappedYear } from '../../core/format.js';
 import {
   app,
-  LOCK,
   AURORA,
+  HOME_BG,
+  BUNTING,
+  PLANE,
   reduced,
   replay,
   revealText,
@@ -22,40 +24,96 @@ import { SITE_URL, REPO_URL } from '../../core/site.js';
 
 const LOADING_STEPS = ['Finding every payment…', 'Recognising merchants…', 'Counting the chai…', 'Almost there…'];
 
+// "Predict yourself": the personality picked on the home screen, checked at the end.
+// Kept only in memory, like everything else.
+let guess = null;
+const ALL_PERSONAS = [...PERSONAS, DEFAULT_PERSONA];
+
+// How to get a statement, per app. Menu names change between app versions,
+// so the steps stay short and name what's on screen.
+const GUIDES = {
+  phonepe: {
+    label: 'PhonePe',
+    steps: [
+      'Open PhonePe and tap <strong>History</strong>.',
+      'Tap <strong>Download Statement</strong> at the top.',
+      'Pick the last 12 months (or the financial year) and tap <strong>Proceed</strong>.',
+      'Save the PDF, come back here and choose it.',
+    ],
+  },
+  gpay: {
+    label: 'Google Pay',
+    steps: [
+      'Open Google Pay, scroll down and tap <strong>See transaction history</strong>.',
+      'Tap the <strong>three dots</strong> at the top right, then <strong>Get statement</strong>.',
+      'Pick the period and continue. Save the PDF.',
+      'Come back here and choose it.',
+    ],
+  },
+  paytm: {
+    label: 'Paytm',
+    steps: [
+      'Open Paytm and tap <strong>Balance &amp; History</strong>.',
+      'Tap the <strong>download</strong> icon (or the three dots) and choose <strong>Download UPI Statement</strong>.',
+      'Pick the last 12 months. PDF or Excel both work.',
+      'Come back here and choose it.',
+    ],
+  },
+  bank: {
+    label: 'Any bank',
+    steps: [
+      "Open your bank's app or netbanking.",
+      'Find <strong>Account statement</strong> (often under Accounts or Services).',
+      'Choose the last 12 months and download it as PDF, Excel or CSV.',
+      'Come back here and choose it.',
+    ],
+  },
+};
+
 export function mount(error) {
   clearScreenTimers();
-  const year = new Date().getFullYear();
+  const year = wrappedYear();
   app.innerHTML = `
-    <div class="home-aurora">${AURORA}<div class="grain"></div></div>
+    ${HOME_BG}
     <main class="home">
-      <div class="brand"><span class="brand-dot"></span>UPI WRAPPED</div>
-      <h1 class="hero-title"><span class="t">Your year in UPI</span><span class="year sweep">${year}</span></h1>
-      <p class="hero-sub">Every chai, every 2 am Swiggy order, every split bill. Turned into stories you can share.</p>
-      <div class="deck-wrap"><div class="deck" aria-hidden="true">${deckCards()}</div></div>
+      ${BUNTING}
+      <div class="top"><span class="sticker">UPI Wrapped</span><span class="sticker">${year} edition</span></div>
+      <h1 class="hero-title"><span class="t">Your ${year} in UPI,</span> <span class="year">roasted.</span></h1>
+      <p class="hero-sub">Every chai, every 2 am Swiggy, every "I'll pay you back". Turned into stories your friends will screenshot.</p>
 
-      <div class="privacy">${LOCK}<div><strong>Runs on your phone.</strong> Your statement is read right here and never uploaded. Turn on airplane mode and it still works.</div></div>
-
-      ${error ? `<div class="error" role="alert">${error}</div>` : ''}
+      ${error ? `<div class="error" role="alert">${error}<button class="btn btn-ghost btn-small" id="sample-after-error">See it with sample data instead</button></div>` : ''}
 
       <div class="actions">
-        <label class="btn btn-primary glow" for="file">Choose my statement</label>
+        <label class="btn btn-primary glow" for="file">Roast my statement</label>
         <input id="file" class="sr-only" type="file" multiple accept=".pdf,.csv,.xlsx,.xls,.txt,application/pdf,text/csv" />
         <button class="btn btn-ghost" id="sample">Try with sample data</button>
-        <p class="formats">PDF, Excel (.xlsx) or CSV. Pick several files to combine months.</p>
+        <p class="formats">PDF, Excel or CSV from PhonePe, Google Pay, Paytm or your bank.</p>
       </div>
 
+      <div class="airplane" role="status">${PLANE}<span class="airplane-text"></span></div>
+
+      <section class="panel predict" aria-labelledby="predict-title">
+        <h2 class="section-title" id="predict-title">First, predict yourself</h2>
+        <p class="section-sub">Which one are you? We'll check at the end.</p>
+        <div class="chips">${ALL_PERSONAS.map(
+          (p) =>
+            `<button class="chip" data-persona="${p.id}" aria-pressed="${guess === p.id}">${e(p.name.replace(/^The /, ''))}</button>`
+        ).join('')}</div>
+        <p class="predict-note" aria-live="polite"></p>
+      </section>
+
+      <div class="deck-wrap"><div class="deck" aria-hidden="true">${deckCards()}</div></div>
+
+      <section class="panel guide" aria-labelledby="guide-title">
+        <h2 class="section-title" id="guide-title">Get your statement in a minute</h2>
+        <div class="chips" role="group" aria-label="Where do you pay from?">${Object.entries(GUIDES)
+          .map(([id, g], i) => `<button class="chip" data-guide="${id}" aria-pressed="${i === 0}">${g.label}</button>`)
+          .join('')}</div>
+        <ol class="steps"></ol>
+        <p class="guide-tip">Got a locked PDF? We'll ask for the password. Your bank's email or the download screen says what it is.</p>
+      </section>
+
       <section class="faq">
-        <details>
-          <summary>How do I get my statement?</summary>
-          <div class="answer">
-            <ol>
-              <li>Open your bank's app or netbanking.</li>
-              <li>Find <em>Account statement</em> (sometimes under Accounts or Services).</li>
-              <li>Choose the last 12 months and download it as PDF, Excel or CSV.</li>
-              <li>Come back here and choose the file. If the PDF has a password, you'll be asked for it.</li>
-            </ol>
-          </div>
-        </details>
         <details>
           <summary>How do I know nothing is uploaded?</summary>
           <div class="answer">
@@ -81,21 +139,62 @@ export function mount(error) {
     ev.target.value = '';
     if (files.length) handleFiles(files);
   });
-  app.querySelector('#sample').addEventListener('click', () => start(sampleTransactions(), true));
+  const sample = () => start(sampleTransactions(), true);
+  app.querySelector('#sample').addEventListener('click', sample);
+  app.querySelector('#sample-after-error')?.addEventListener('click', sample);
 
-  // Entrance: headline words out of a blur, the rest after.
-  revealText(app.querySelector('.hero-title .t'), 0.1);
-  replay(app.querySelector('.hero-title .year'), 'blur-in', 0.45);
-  revealText(app.querySelector('.hero-sub'), 0.6);
-  [...app.querySelectorAll('.deck-wrap, .privacy, .actions, .faq')].forEach((el, i) =>
-    replay(el, 'blur-in', 0.8 + i * 0.12)
+  // Predict yourself
+  const note = app.querySelector('.predict-note');
+  const showGuess = () => {
+    const p = ALL_PERSONAS.find((x) => x.id === guess);
+    note.textContent = p ? `Locked in: ${p.name}. Bold of you.` : '';
+  };
+  app.querySelectorAll('[data-persona]').forEach((b) =>
+    b.addEventListener('click', () => {
+      guess = guess === b.dataset.persona ? null : b.dataset.persona;
+      app
+        .querySelectorAll('[data-persona]')
+        .forEach((x) => x.setAttribute('aria-pressed', String(x.dataset.persona === guess)));
+      showGuess();
+    })
   );
+  showGuess();
+
+  // Statement guide
+  const steps = app.querySelector('.steps');
+  const showGuide = (id) => {
+    steps.innerHTML = GUIDES[id].steps.map((s) => `<li>${s}</li>`).join('');
+    app.querySelectorAll('[data-guide]').forEach((x) => x.setAttribute('aria-pressed', String(x.dataset.guide === id)));
+  };
+  app.querySelectorAll('[data-guide]').forEach((b) => b.addEventListener('click', () => showGuide(b.dataset.guide)));
+  showGuide('phonepe');
+
+  updateAirplane();
+
+  // Entrance: headline words pop in, the rest after.
+  revealText(app.querySelector('.hero-title .t'), 0.05);
+  replay(app.querySelector('.hero-title .year'), 'blur-in', 0.4);
+  revealText(app.querySelector('.hero-sub'), 0.5);
+  [...app.querySelectorAll('.actions, .airplane')].forEach((el, i) => replay(el, 'blur-in', 0.65 + i * 0.1));
   if (!reduced()) {
     every(2600, () => {
       app.querySelectorAll('.deck .mini').forEach((m) => (m.dataset.pos = String((+m.dataset.pos + 2) % 3)));
     });
   }
 }
+
+// The privacy badge: an invitation while online, proof once the phone is offline.
+function updateAirplane() {
+  const box = app.querySelector('.airplane');
+  if (!box) return;
+  const offline = !navigator.onLine;
+  box.classList.toggle('offline', offline);
+  box.querySelector('.airplane-text').innerHTML = offline
+    ? "<strong>You're offline.</strong> Your statement literally can't leave this phone. Go ahead."
+    : "<strong>Don't trust us?</strong> Turn on airplane mode now. It still works, because nothing is ever uploaded.";
+}
+window.addEventListener('online', updateAirplane);
+window.addEventListener('offline', updateAirplane);
 
 // Three sample cards that shuffle on the home screen, as a preview of the story.
 let deckStats = null;
@@ -105,29 +204,26 @@ function deckCards() {
   const top = s.topByCount[0];
   const minis = [
     {
-      bg: '#3b2416',
-      fg: '#f6e7cf',
-      accent: '#ffb36b',
-      a: ['rgba(255,179,107,.45)', 'rgba(160,82,45,.6)', 'rgba(255,214,150,.3)'],
-      k: 'The Chai Index',
+      bg: '#7a3e1d',
+      fg: '#fff6e0',
+      a: ['#ffd23f', '#ff5a36', '#fff6e0'],
+      k: 'Chai Index',
       b: num(s.chai.count),
       l: 'payments of ₹30 or less',
     },
     {
-      bg: '#2a0f4a',
-      fg: '#fff5e6',
-      accent: '#ffd23f',
-      a: ['rgba(255,210,63,.35)', 'rgba(139,92,255,.6)', 'rgba(255,61,127,.4)'],
+      bg: '#ff3d7f',
+      fg: '#fff6e0',
+      a: ['#ffd23f', '#4dc3ff', '#1a1033'],
       k: 'Your #1',
       b: top ? top.name : '',
       n: true,
       l: top ? `${num(top.count)} payments` : '',
     },
     {
-      bg: 'linear-gradient(160deg,#ff7a1a,#ff3d7f 50%,#6b2bff)',
-      fg: '#fff8ec',
-      accent: '#fff1c1',
-      a: ['rgba(255,241,193,.5)', 'rgba(77,195,255,.35)', 'rgba(255,61,127,.5)'],
+      bg: '#7b5cff',
+      fg: '#fff6e0',
+      a: ['#ffd23f', '#00b386', '#ff3d7f'],
       k: 'You are',
       b: s.persona.name,
       n: true,
@@ -139,7 +235,7 @@ function deckCards() {
       (
         m,
         i
-      ) => `<div class="mini" data-pos="${i}" style="--bg:${m.bg};--fg:${m.fg};--accent:${m.accent};--a1:${m.a[0]};--a2:${m.a[1]};--a3:${m.a[2]}">
+      ) => `<div class="mini" data-pos="${i}" style="--bg:${m.bg};--fg:${m.fg};--a1:${m.a[0]};--a2:${m.a[1]};--a3:${m.a[2]}">
         ${AURORA}<span class="k">${e(m.k)}</span><span class="b${m.n ? ' n' : ''}">${e(m.b)}</span><span class="l">${e(m.l)}</span><span class="tag">Sample data</span></div>`
     )
     .join('');
@@ -240,7 +336,7 @@ function start(txns, isSample, problems = []) {
     mount('No payments found in that file.');
     return;
   }
-  const cards = buildCards(stats);
+  const cards = buildCards(stats, { guess });
   if (isSample) cards[0].html = cards[0].html.replace('<p class="kicker">', '<p class="kicker">Sample data · ');
   if (problems.length) showToast(`Skipped ${problems.length} file${problems.length > 1 ? 's' : ''} we couldn't read`);
 

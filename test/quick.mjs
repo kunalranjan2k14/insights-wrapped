@@ -7,6 +7,7 @@ import { parseCsv } from '../src/wraps/upi/parse/csv.js';
 import { computeStats } from '../src/wraps/upi/stats.js';
 import { sampleTransactions } from '../src/wraps/upi/sample.js';
 import { merchantOf } from '../src/wraps/upi/merchant.js';
+import { wrappedYear } from '../src/core/format.js';
 
 // Local calendar date as 'YYYY-MM-DD', so tests don't depend on the machine's timezone.
 const ymd = (d) =>
@@ -173,4 +174,11 @@ test('Personality: late-night spending wins over everything else', () => {
     narration: 'UPI/DR/1/SWIGGY/YESB/swiggy@ybl',
   }));
   assert.equal(computeStats(txns).persona.id, 'midnight');
+});
+
+test('Wrapped year: last year until the end of March, then this year', () => {
+  assert.equal(wrappedYear(new Date(2026, 11, 17)), 2026);
+  assert.equal(wrappedYear(new Date(2027, 0, 1)), 2026);
+  assert.equal(wrappedYear(new Date(2027, 2, 31)), 2026);
+  assert.equal(wrappedYear(new Date(2027, 3, 1)), 2027);
 });

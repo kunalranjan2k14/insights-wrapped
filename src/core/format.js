@@ -26,6 +26,12 @@ export function escapeHtml(s) {
   );
 }
 
+// The year people are wrapping up: this year, except in January–March,
+// when everyone is still looking back at last year.
+export function wrappedYear(now = new Date()) {
+  return now.getMonth() <= 2 ? now.getFullYear() - 1 : now.getFullYear();
+}
+
 export function plural(n, one, many = one + 's') {
   return `${num(n)} ${n === 1 ? one : many}`;
 }

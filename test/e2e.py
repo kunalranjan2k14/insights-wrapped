@@ -48,7 +48,32 @@ with sync_playwright() as p:
     check("image leak to another site is blocked", "leak.gif" in beacon, beacon)
     errors.clear()
 
-    # 2) Each statement layout parses to the right totals.
+    # 2) Landing page: both buttons above the fold, guide, predict-yourself, airplane badge.
+    page.goto(BASE)
+    page.wait_for_timeout(1500)
+    for sel in ['label[for="file"]', "#sample"]:
+        box = page.locator(sel).bounding_box()
+        check(f"{sel} is visible without scrolling", box and box["y"] + box["height"] <= 844, str(box))
+    page.click('[data-guide="gpay"]')
+    check("statement guide switches to Google Pay", "Get statement" in page.text_content(".steps"))
+    ctx.set_offline(True)
+    page.wait_for_timeout(300)
+    check("airplane badge turns on when offline", "offline" in page.get_attribute(".airplane", "class"))
+    ctx.set_offline(False)
+    page.wait_for_timeout(300)
+    check("airplane badge turns off when back online", "offline" not in page.get_attribute(".airplane", "class"))
+    page.click('[data-persona="midnight"]')
+    check("predict: chip is selected", page.get_attribute('[data-persona="midnight"]', "aria-pressed") == "true")
+    page.click("#sample")
+    page.wait_for_selector(".card.active")
+    verdict = page.text_content(".guess-line") or ""
+    check("predict: verdict shows on the personality card", "predicted" in verdict, verdict)
+    page.click(".close")
+    page.wait_for_selector("#sample")
+    page.click('[data-persona="midnight"]')  # unpick, so later runs have no verdict
+    check("predict: chip can be unpicked", page.get_attribute('[data-persona="midnight"]', "aria-pressed") == "false")
+
+    # 3) Each statement layout parses to the right totals.
     for f in ["bank-a.csv", "bank-b.xlsx", "bank-c.pdf", "app-d-locked.pdf"]:
         page.goto(BASE)
         page.set_input_files("#file", str(FIX / f))
@@ -69,7 +94,7 @@ with sync_playwright() as p:
         top = page.text_content('.card .big.name')
         check(f"{f}: top merchant", top.strip() == "Raghu Tea Stall", f"got {top!r}, {ids} cards")
 
-    # 3) Sample story: walk every card and screenshot it.
+    # 4) Sample story: walk every card and screenshot it.
     page.goto(BASE)
     page.click("#sample")
     page.wait_for_selector(".card.active")
@@ -88,7 +113,7 @@ with sync_playwright() as p:
     dl.value.save_as(str(SHOTS / "share-card.png"))
     check("share image downloads", (SHOTS / "share-card.png").stat().st_size > 50000)
 
-    # 4) Back navigation
+    # 5) Back navigation
     page.mouse.click(40, 500)
     page.wait_for_timeout(300)
     active = page.get_attribute(".card.active", "data-i")
