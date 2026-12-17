@@ -82,6 +82,34 @@ export function computeStats(txns) {
   const [ty, tm] = topMonthKey.split('-').map(Number);
   const topMonth = new Date(ty, tm, 1);
 
+  // Every day with a payment, for the heatmap.
+  const daily = [...perDay.values()].map((d) => ({ date: d.date, count: d.count }));
+
+  // Payments by hour of day, for the money clock.
+  const byHour = Array(24).fill(0);
+  if (hasTimes) for (const t of out) if (t.time) byHour[+t.time.slice(0, 2)]++;
+  const peakHour = hasTimes ? byHour.indexOf(Math.max(...byHour)) : null;
+
+  // The race for #1: running payment counts per month for the top five.
+  const raceMonths = [];
+  for (
+    let d = new Date(first.getFullYear(), first.getMonth(), 1);
+    d <= last;
+    d = new Date(d.getFullYear(), d.getMonth() + 1, 1)
+  ) {
+    raceMonths.push(d);
+  }
+  const monthIndex = (d) => (d.getFullYear() - first.getFullYear()) * 12 + d.getMonth() - first.getMonth();
+  const race = {
+    months: raceMonths,
+    series: topByCount.map((m) => {
+      const per = Array(raceMonths.length).fill(0);
+      for (const t of out) if (t.name === m.name) per[monthIndex(t.date)]++;
+      let run = 0;
+      return { name: m.name, category: m.category, counts: per.map((c) => (run += c)) };
+    }),
+  };
+
   const stats = {
     from: first,
     to: last,
@@ -105,6 +133,11 @@ export function computeStats(txns) {
     busiestDay,
     topWeekday,
     topMonth,
+    daily,
+    activeDays: perDay.size,
+    byHour,
+    peakHour,
+    race,
   };
   stats.persona = persona(stats);
   return stats;

@@ -17,6 +17,9 @@
 // and a link with data-whatsapp (pointed at WhatsApp with shareText).
 // A card with `share` gets its own "Share this" button; fx: 'rain' drops money;
 // an element with data-slot="a|b|c" and data-final spins like a slot machine.
+// Games: anything inside [data-interactive] takes taps and swipes for itself, and
+// a card's mount(el, { countUp }) runs the first time it's shown. A count-up on
+// an element with class "held" waits until the card calls countUp().
 
 import { num } from './format.js';
 import { app, CLOSE, AURORA, reduced, replay, revealText, showToast, clearScreenTimers } from './ui.js';
@@ -50,12 +53,14 @@ export function playStory(opts) {
   // Tap: left third goes back, the rest goes forward. Swipe works too.
   let startX = 0;
   let startY = 0;
+  let inGame = false;
   stage.addEventListener('pointerdown', (ev) => {
+    inGame = !!ev.target.closest('[data-interactive], input');
     startX = ev.clientX;
     startY = ev.clientY;
   });
   stage.addEventListener('pointerup', (ev) => {
-    if (ev.target.closest('button, a, input, label')) return;
+    if (inGame || ev.target.closest('button, a, input, label')) return;
     const dx = ev.clientX - startX;
     const dy = ev.clientY - startY;
     if (Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy)) {
@@ -100,6 +105,7 @@ export function playStory(opts) {
 
 document.addEventListener('keydown', (ev) => {
   if (!story) return;
+  if (ev.target.closest?.('input')) return; // arrow keys move a slider, not the story
   if (ev.key === 'ArrowRight' || ev.key === ' ') go(story.index + 1);
   if (ev.key === 'ArrowLeft') go(story.index - 1);
   if (ev.key === 'Escape') exit();
@@ -122,6 +128,11 @@ function go(i) {
   app.querySelectorAll('.bars span').forEach((b, k) => {
     b.className = k < i ? 'done' : k === i ? 'now' : '';
   });
+  const c = story.opts.cards[i];
+  if (c.mount && !cards[i].dataset.mounted) {
+    cards[i].dataset.mounted = '1';
+    c.mount(cards[i], { countUp: () => countUp(cards[i], true) });
+  }
   countUp(cards[i]);
   celebrate(cards[i], i);
 }
@@ -174,9 +185,11 @@ function choreograph(card) {
   }
 }
 
-function countUp(card) {
+function countUp(card, release) {
   const el = card.querySelector('[data-count]');
   if (!el) return;
+  if (release) el.classList.remove('held');
+  if (el.classList.contains('held')) return;
   const to = +el.dataset.count;
   const fmt = (story.opts.formatters || {})[el.dataset.format] || num;
   if (reduced() || to < 10) {

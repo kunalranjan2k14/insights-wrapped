@@ -1,5 +1,21 @@
 import { num, rupees, rupeesFull, day, month, dayYear, escapeHtml as e, plural } from '../../core/format.js';
 import { PERSONAS, DEFAULT_PERSONA } from './stats.js';
+import {
+  guessHtml,
+  mountGuess,
+  scratchHtml,
+  mountScratch,
+  heatmapHtml,
+  longestStreak,
+  clockHtml,
+  hourLabel,
+  raceHtml,
+  mountRace,
+  versusPair,
+  versusHtml,
+  mountVersus,
+  mountPour,
+} from './games.js';
 
 const WHATSAPP = `<svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5a9.5 9.5 0 0 0-8.2 14.3L2.5 21.5l4.8-1.3A9.5 9.5 0 1 0 12 2.5Z" fill="#fff" stroke="#1a1033" stroke-width="1.6"/><path d="M8.6 7.6c.3-.6.6-.6.9-.6h.6c.2 0 .4 0 .6.5l.8 1.9c.1.3 0 .5-.1.7l-.6.7c-.1.2-.2.4 0 .6.6 1 1.6 2 2.7 2.6.2.1.4.1.6-.1l.7-.8c.2-.2.4-.3.7-.2l1.8.9c.3.1.4.3.4.5 0 .6-.3 1.4-1 1.8-.7.4-1.6.5-3.2-.1a10.6 10.6 0 0 1-5.2-5c-.6-1.4-.3-2.6.1-3.1Z" fill="#1a1033"/></svg>`;
 
@@ -19,13 +35,15 @@ export function buildCards(s, { guess, isSample } = {}) {
       line: `payments in ${plural(s.days, 'day')}`,
       text: `I made ${num(s.payments)} UPI payments in ${years}.`,
     },
+    mount: (el, ctx) => mountGuess(el, s, ctx),
     aurora: ['#ff3d7f', '#00b386', '#fff6e0'],
     bg: '#ffd23f',
     fg: '#1a1033',
     accent: '#ff3d7f',
     html: `
       <p class="kicker">Your ${e(years)} in UPI</p>
-      <p class="big" data-count="${s.payments}">${num(s.payments)}</p>
+      <p class="big held" data-count="${s.payments}" aria-label="Hidden until you guess">?</p>
+      ${guessHtml(s)}
       <p class="lead">payments in ${plural(s.days, 'day')}.</p>
       <p class="note">${e(dayYear(s.from))} to ${e(dayYear(s.to))}. Let's see where it all went.</p>
       <div class="spacer"></div>
@@ -42,6 +60,7 @@ export function buildCards(s, { guess, isSample } = {}) {
       line: `was my biggest month. ${s.topWeekday}s cost me the most.`,
       text: `${month(s.topMonth)} was my biggest UPI month. ${s.topWeekday}s cost me the most.`,
     },
+    mount: (el) => mountScratch(el),
     aurora: ['#ffd23f', '#1a1033', '#4dc3ff'],
     bg: '#00b386',
     fg: '#fff6e0',
@@ -49,10 +68,53 @@ export function buildCards(s, { guess, isSample } = {}) {
     html: `
       <div class="deco" style="right:-30px;top:16%;font:400 380px/1 var(--display);color:#1a1033;opacity:.12">₹</div>
       <p class="kicker">Money out</p>
-      <p class="big" data-count="${Math.round(s.spent)}" data-format="rupees">${e(rupees(s.spent))}</p>
+      ${scratchHtml(`<p class="big" data-count="${Math.round(s.spent)}" data-format="rupees">${e(rupees(s.spent))}</p>`)}
       <p class="lead">That's ${e(rupeesFull(s.perDay))} a day, every day.</p>
       <p class="note">${e(month(s.topMonth))} was your biggest month. ${e(s.topWeekday)}s cost you the most.</p>`,
   });
+
+  const streak = longestStreak(s.daily);
+  cards.push({
+    id: 'heatmap',
+    share: {
+      kicker: 'My year in UPI',
+      big: `${num(s.activeDays)} days`,
+      line: 'with at least one payment',
+      text: `I paid for something on ${plural(s.activeDays, 'day')} this year. Longest streak: ${plural(streak, 'day')} in a row.`,
+    },
+    aurora: ['#ff3d7f', '#4dc3ff', '#ffd23f'],
+    bg: '#1a1033',
+    fg: '#fff6e0',
+    accent: '#ffd23f',
+    html: `
+      <p class="kicker">Your year, day by day</p>
+      <p class="big" data-count="${s.activeDays}">${num(s.activeDays)}</p>
+      <p class="lead">days with at least one payment.</p>
+      ${heatmapHtml(s)}
+      <p class="note">Longest streak: ${plural(streak, 'day')} in a row. The brightest square is ${e(day(s.busiestDay.date))}.</p>`,
+  });
+
+  if (s.hasTimes && s.peakHour != null) {
+    const quiet = s.byHour.indexOf(Math.min(...s.byHour));
+    cards.push({
+      id: 'clock',
+      share: {
+        kicker: 'My money clock',
+        big: hourLabel(s.peakHour),
+        line: 'is when I pay the most',
+        text: `My UPI peak hour: ${hourLabel(s.peakHour)}. That's when my wallet works hardest.`,
+      },
+      aurora: ['#ffd23f', '#ff3d7f', '#fff6e0'],
+      bg: '#4dc3ff',
+      fg: '#1a1033',
+      accent: '#ff3d7f',
+      html: `
+        <p class="kicker">Your money clock</p>
+        ${clockHtml(s)}
+        <p class="lead">Most of your payments happen around ${hourLabel(s.peakHour)}.</p>
+        <p class="note">Quietest hour: ${hourLabel(quiet)}. Even your wallet sleeps.</p>`,
+    });
+  }
 
   if (s.topByCount.length) {
     const [first, ...rest] = s.topByCount;
@@ -91,13 +153,63 @@ export function buildCards(s, { guess, isSample } = {}) {
     });
   }
 
+  if (s.race.series.length >= 3) {
+    const winner = s.race.series[0];
+    const named = winner.category !== 'other';
+    cards.push({
+      id: 'race',
+      share: {
+        kicker: 'The race for #1',
+        big: named ? winner.name : 'A real person',
+        line: 'won my year on UPI',
+        text: named
+          ? `${winner.name} won the race for my #1 on UPI this year.`
+          : 'A real person won the race for my #1 on UPI this year. They know who they are.',
+      },
+      mount: (el) => mountRace(el, s),
+      aurora: ['#ffd23f', '#4dc3ff', '#ff3d7f'],
+      bg: '#fff6e0',
+      fg: '#1a1033',
+      accent: '#ff3d7f',
+      html: `
+        <p class="kicker">The race for #1</p>
+        <p class="lead">Month by month, who got the most of your payments.</p>
+        ${raceHtml(s)}`,
+    });
+  }
+
+  const pair = versusPair(s);
+  if (pair) {
+    const [a, b] = pair[0][1] > pair[1][1] ? pair : [pair[1], pair[0]];
+    cards.push({
+      id: 'versus',
+      share: {
+        kicker: 'This or that',
+        big: a[0],
+        line: `beat ${b[0].toLowerCase()} on my UPI, ${num(a[1])} to ${num(b[1])}`,
+        text: `${a[0]} beat ${b[0].toLowerCase()} on my UPI this year, ${num(a[1])} payments to ${num(b[1])}.`,
+      },
+      mount: (el) => mountVersus(el, pair),
+      aurora: ['#ff3d7f', '#00b386', '#fff6e0'],
+      bg: '#ffd23f',
+      fg: '#1a1033',
+      accent: '#ff3d7f',
+      html: `
+        <p class="kicker">This or that</p>
+        <p class="big name vs-q">Which got more of your payments?</p>
+        ${versusHtml(pair)}`,
+    });
+  }
+
   if (s.chai.count >= 5) {
     const cupsShown = Math.min(40, Math.max(1, Math.round(s.chai.count / Math.max(1, Math.ceil(s.chai.count / 40)))));
     const perCup = Math.max(1, Math.ceil(s.chai.count / 40));
+    // Empty cups that fill with chai while "Hold to pour" is held.
     const cup = (i) =>
-      `<svg viewBox="0 0 24 24" style="animation-delay:${0.4 + i * 0.025}s" aria-hidden="true"><path d="M4 8h12v6a5 5 0 0 1-5 5H9a5 5 0 0 1-5-5V8Z" fill="#f6e7cf"/><path d="M16 10h1.5a2.5 2.5 0 0 1 0 5H16" stroke="#f6e7cf" stroke-width="2" fill="none"/><path d="M8 3c0 1.5 1.5 1.5 1.5 3M12 3c0 1.5 1.5 1.5 1.5 3" stroke="#ffb36b" stroke-width="1.6" fill="none" stroke-linecap="round"/></svg>`;
+      `<svg viewBox="0 0 24 24" style="animation-delay:${0.4 + i * 0.025}s" aria-hidden="true"><path class="tea" d="M5 11h10v3a4 4 0 0 1-4 4H9a4 4 0 0 1-4-4v-3Z" fill="#d9914a"/><path d="M4 8h12v6a5 5 0 0 1-5 5H9a5 5 0 0 1-5-5V8Z" fill="none" stroke="#f6e7cf" stroke-width="1.8"/><path d="M16 10h1.5a2.5 2.5 0 0 1 0 5H16" stroke="#f6e7cf" stroke-width="2" fill="none"/><path class="steam" d="M8 3c0 1.5 1.5 1.5 1.5 3M12 3c0 1.5 1.5 1.5 1.5 3" stroke="#ffb36b" stroke-width="1.6" fill="none" stroke-linecap="round"/></svg>`;
     cards.push({
       id: 'chai',
+      mount: (el) => mountPour(el),
       share: {
         kicker: 'The Chai Index',
         big: num(s.chai.count),
@@ -113,6 +225,7 @@ export function buildCards(s, { guess, isSample } = {}) {
         <p class="big" data-count="${s.chai.count}">${num(s.chai.count)}</p>
         <p class="lead">payments of ₹${s.chai.max} or less.</p>
         <div class="cups" role="img" aria-label="${num(s.chai.count)} small payments">${Array.from({ length: cupsShown }, (_, i) => cup(i)).join('')}</div>
+        <button class="btn btn-small pour" data-interactive>Hold to pour</button>
         <p class="note">${perCup > 1 ? `Each cup is ${perCup} payments. ` : ''}${
           s.chai.shops >= 5
             ? `${plural(s.chai.shops, 'payment')} went to chai shops by name.`

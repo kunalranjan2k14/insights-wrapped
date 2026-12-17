@@ -10,7 +10,9 @@ export const HOME_BG = '<div class="home-bg" aria-hidden="true"><i></i><i></i><i
 export const BUNTING = `<div class="bunting" aria-hidden="true">${'<i></i>'.repeat(16)}</div>`;
 export const PLANE = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 15.5v-2l-8-5V3.6a1.6 1.6 0 0 0-3.2 0v4.9l-8 5v2l8-2.5v5.1l-2.3 1.7V21l3.9-1.1 3.9 1.1v-1.2L13 18.1V13l8 2.5Z" fill="currentColor" stroke="#1a1033" stroke-width="1.2" stroke-linejoin="round"/></svg>`;
 
-export const reduced = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+import { reduced } from './fx.js';
+
+export { reduced };
 
 // Intervals that belong to the current screen; cleared whenever the screen changes.
 const timers = new Set();

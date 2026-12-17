@@ -1,7 +1,9 @@
 // Little moments of delight for the story: money rain, confetti, optional sound
 // and a buzz on Android. All skipped under reduced motion (sound and buzz too,
 // since they come with the motion). Nothing here touches the network.
-import { reduced } from './ui.js';
+// Kept here (not in ui.js) so modules that only need this can load without a page.
+export const reduced = () =>
+  typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 const COLORS = ['#ff3d7f', '#ffd23f', '#00b386', '#4dc3ff', '#ff5a36', '#7b5cff', '#fff6e0'];
 const rand = (a, b) => a + Math.random() * (b - a);

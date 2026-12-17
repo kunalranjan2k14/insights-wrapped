@@ -241,3 +241,43 @@ test("Every card can be shared, never with money amounts or a person's name", ()
   const top = buildCards(computeStats(person)).find((c) => c.id === 'top');
   assert.doesNotMatch(JSON.stringify(top.share), /priya/i);
 });
+
+test('Stage 3 data: day-by-day, by hour, and the race add up', () => {
+  const s = computeStats(sampleTransactions(2025));
+  assert.equal(
+    s.daily.reduce((a, d) => a + d.count, 0),
+    s.payments
+  );
+  assert.equal(s.activeDays, s.daily.length);
+  assert.ok(s.hasTimes);
+  assert.equal(
+    s.byHour.reduce((a, b) => a + b, 0),
+    s.payments
+  );
+  assert.equal(s.byHour[s.peakHour], Math.max(...s.byHour));
+  assert.equal(s.race.months.length, 12);
+  for (const [i, m] of s.topByCount.entries()) {
+    const series = s.race.series[i];
+    assert.equal(series.name, m.name);
+    assert.equal(series.counts.at(-1), m.count);
+    for (let k = 1; k < series.counts.length; k++) assert.ok(series.counts[k] >= series.counts[k - 1]);
+  }
+});
+
+test('Stage 3 games: score, streak, this-or-that, hour labels', async () => {
+  const { selfAwareness, longestStreak, versusPair, hourLabel } = await import('../src/wraps/upi/games.js');
+  assert.equal(selfAwareness(1000, 1000), 100);
+  assert.equal(selfAwareness(500, 1000), 50);
+  assert.equal(selfAwareness(5000, 1000), 0);
+  const d = (m, day) => ({ date: new Date(2026, m, day), count: 1 });
+  assert.equal(longestStreak([d(0, 1), d(0, 2), d(0, 3), d(0, 5), d(1, 27), d(1, 28), d(2, 1)]), 3);
+  assert.equal(longestStreak([]), 0);
+  assert.equal(hourLabel(0), '12 am');
+  assert.equal(hourLabel(13), '1 pm');
+  const s = computeStats(sampleTransactions(2025));
+  const pair = versusPair(s);
+  assert.equal(pair.length, 2);
+  assert.ok(pair[0][0] < pair[1][0], 'shown in alphabetical order');
+  const tie = { chai: { count: 5 }, food: { count: 5 }, quick: { count: 0 }, travel: { count: 0 } };
+  assert.equal(versusPair(tie), null);
+});
