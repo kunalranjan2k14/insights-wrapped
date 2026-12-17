@@ -468,7 +468,7 @@ button {
   margin-top: 12px;
 }
 
-/* A fanned stack of three sample cards that shuffles itself. */
+/* A fanned stack of three sample cards: shuffles itself, swipe to throw, tap to flip. */
 .deck-wrap {
   margin: 4px 0;
 }
@@ -477,6 +477,7 @@ button {
   position: relative;
   height: 300px;
   perspective: 900px;
+  touch-action: pan-y;
 }
 
 .deck .mini {
@@ -486,6 +487,33 @@ button {
   width: 172px;
   height: 284px;
   margin-left: -86px;
+  perspective: 800px;
+  cursor: grab;
+  transition: transform 0.6s cubic-bezier(0.3, 1.4, 0.4, 1);
+}
+
+.deck .mini.dragging {
+  transition: none;
+  cursor: grabbing;
+}
+
+.deck .flip {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  transform-style: preserve-3d;
+  transition: transform 0.5s cubic-bezier(0.3, 1.3, 0.5, 1);
+}
+
+.deck .mini.flipped .flip {
+  transform: rotateY(180deg);
+}
+
+.deck .face {
+  position: absolute;
+  inset: 0;
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
   border: var(--line);
   border-radius: 22px;
   box-shadow: var(--shadow);
@@ -496,12 +524,30 @@ button {
   display: flex;
   flex-direction: column;
   gap: 8px;
-  transition: transform 0.7s cubic-bezier(0.3, 1.4, 0.4, 1);
 }
 
-.deck .mini > *:not(.aurora) {
+.deck .face.back {
+  transform: rotateY(180deg);
+  justify-content: center;
+  text-align: center;
+  background-color: var(--ink);
+  background-image: radial-gradient(circle, rgba(255, 210, 63, 0.35) 2px, transparent 2.5px);
+  background-size: 16px 16px;
+  color: var(--haldi);
+}
+
+.deck .face > *:not(.aurora) {
   position: relative;
   z-index: 1;
+}
+
+.deck-hint {
+  text-align: center;
+  font-weight: 800;
+  font-size: 14px;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  margin-bottom: 10px;
 }
 
 .deck .mini .k {

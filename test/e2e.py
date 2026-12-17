@@ -54,6 +54,23 @@ with sync_playwright() as p:
     for sel in ['label[for="file"]', "#sample"]:
         box = page.locator(sel).bounding_box()
         check(f"{sel} is visible without scrolling", box and box["y"] + box["height"] <= 844, str(box))
+    # Preview deck: swipe the front card away, tap to flip it.
+    front = lambda: page.eval_on_selector('.deck .mini[data-pos="0"]', "e => e.dataset.k")
+    before = front()
+    page.eval_on_selector(".deck", "e => e.scrollIntoView({block: 'center'})")
+    page.wait_for_timeout(300)
+    deck = page.locator(".deck").bounding_box()
+    cx, cy = deck["x"] + deck["width"] / 2, deck["y"] + deck["height"] / 2
+    page.mouse.move(cx, cy)
+    page.mouse.down()
+    for step in range(1, 9):
+        page.mouse.move(cx - step * 22, cy)
+    page.mouse.up()
+    page.wait_for_timeout(600)
+    check("deck: swiping throws the front card to the back", front() != before, f"{before} -> {front()}")
+    page.mouse.click(cx, cy)
+    page.wait_for_timeout(500)
+    check("deck: tapping flips the front card", page.locator('.deck .mini[data-pos="0"].flipped').count() == 1)
     page.click('[data-guide="gpay"]')
     check("statement guide switches to Google Pay", "Get statement" in page.text_content(".steps"))
     ctx.set_offline(True)

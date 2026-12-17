@@ -102,7 +102,7 @@ export function mount(error) {
         <p class="predict-note" aria-live="polite"></p>
       </section>
 
-      <div class="deck-wrap"><div class="deck" aria-hidden="true">${deckCards()}</div></div>
+      <div class="deck-wrap"><p class="deck-hint">Swipe me. Tap to flip.</p><div class="deck" aria-hidden="true">${deckCards()}</div></div>
 
       <section class="panel guide" aria-labelledby="guide-title">
         <h2 class="section-title" id="guide-title">Get your statement in a minute</h2>
@@ -176,11 +176,58 @@ export function mount(error) {
   replay(app.querySelector('.hero-title .year'), 'blur-in', 0.4);
   revealText(app.querySelector('.hero-sub'), 0.5);
   [...app.querySelectorAll('.actions, .airplane')].forEach((el, i) => replay(el, 'blur-in', 0.65 + i * 0.1));
-  if (!reduced()) {
-    every(2600, () => {
-      app.querySelectorAll('.deck .mini').forEach((m) => (m.dataset.pos = String((+m.dataset.pos + 2) % 3)));
+  playableDeck(app.querySelector('.deck'));
+}
+
+// The preview deck: shuffles itself until touched. Swipe the front card to throw it
+// to the back; tap it to flip it over.
+function playableDeck(deck) {
+  const minis = () => [...deck.querySelectorAll('.mini')];
+  const front = () => deck.querySelector('.mini[data-pos="0"]');
+  const next = () => {
+    minis().forEach((m) => {
+      m.classList.remove('flipped');
+      m.dataset.pos = String((+m.dataset.pos + 2) % 3);
     });
-  }
+  };
+  let touched = false;
+  if (!reduced()) every(2600, () => !touched && next());
+
+  let start = null;
+  deck.addEventListener('pointerdown', (ev) => {
+    const card = ev.target.closest('.mini');
+    if (card !== front()) return;
+    touched = true;
+    start = { x: ev.clientX, y: ev.clientY, card };
+    card.setPointerCapture(ev.pointerId);
+    card.classList.add('dragging');
+  });
+  deck.addEventListener('pointermove', (ev) => {
+    if (!start) return;
+    const dx = ev.clientX - start.x;
+    start.card.style.transform = `translateX(${dx}px) rotate(${dx / 10}deg)`;
+  });
+  const end = (ev) => {
+    if (!start) return;
+    const { card } = start;
+    const dx = ev.clientX - start.x;
+    const dy = ev.clientY - start.y;
+    start = null;
+    card.classList.remove('dragging');
+    if (Math.abs(dx) > 60) {
+      // Throw it off the side, then slide it to the back of the deck.
+      card.style.transform = `translateX(${dx > 0 ? 420 : -420}px) rotate(${dx > 0 ? 30 : -30}deg)`;
+      setTimeout(() => {
+        card.style.transform = '';
+        next();
+      }, 220);
+    } else {
+      card.style.transform = '';
+      if (Math.abs(dx) < 8 && Math.abs(dy) < 8) card.classList.toggle('flipped');
+    }
+  };
+  deck.addEventListener('pointerup', end);
+  deck.addEventListener('pointercancel', end);
 }
 
 // The privacy badge: an invitation while online, proof once the phone is offline.
@@ -235,8 +282,11 @@ function deckCards() {
       (
         m,
         i
-      ) => `<div class="mini" data-pos="${i}" style="--bg:${m.bg};--fg:${m.fg};--a1:${m.a[0]};--a2:${m.a[1]};--a3:${m.a[2]}">
-        ${AURORA}<span class="k">${e(m.k)}</span><span class="b${m.n ? ' n' : ''}">${e(m.b)}</span><span class="l">${e(m.l)}</span><span class="tag">Sample data</span></div>`
+      ) => `<div class="mini" data-pos="${i}" data-k="${i}" style="--bg:${m.bg};--fg:${m.fg};--a1:${m.a[0]};--a2:${m.a[1]};--a3:${m.a[2]}">
+        <div class="flip">
+          <div class="face front">${AURORA}<span class="k">${e(m.k)}</span><span class="b${m.n ? ' n' : ''}">${e(m.b)}</span><span class="l">${e(m.l)}</span><span class="tag">Sample data</span></div>
+          <div class="face back"><span class="b n">Yours could be worse.</span><span class="l">Swipe for more, or roast your own statement.</span></div>
+        </div></div>`
     )
     .join('');
 }
