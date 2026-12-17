@@ -149,10 +149,14 @@ function pickName(narration) {
   return 'Other';
 }
 
+// Words that mark a business, not a person.
+const BUSINESS =
+  /\b(store|stores|mart|shop|electricals?|electronics|traders?|enterprises?|agency|agencies|services|pvt|ltd|llp|limited|pg|hostel|medicals?|pharmacy|bakery|sweets?|mithai|kirana|general|supermarket|hardware|motors|garage|salon|parlour|clinic|hospital|fruits|veg|vegetables|corner|centre|center|foods?|bar|restaurant|hotel|cafe|caterers|tailors?|laundry|dry clean|xerox|petrol|fuel|filling|travels|tours|school|college|academy|institute|society|associates|industries|solutions|technologies|systems)\b/i;
+
 export function merchantOf(narration) {
   const lower = narration.toLowerCase();
   for (const [name, re, category] of BRANDS) {
-    if (re.test(lower)) return { name, category };
+    if (re.test(lower)) return { name, category, shop: true };
   }
   const raw = pickName(narration);
   const name = titleCase(raw).slice(0, 32) || 'Other';
@@ -160,5 +164,8 @@ export function merchantOf(narration) {
   let category = 'other';
   if (CHAI.test(ln) || CHAI.test(lower)) category = 'chai';
   else if (FOOD_PLACE.test(ln)) category = 'eatout';
-  return { name, category };
+  // A shop by its own name. A person paid with "chai" in the note is still a
+  // person, so their name never reaches a share.
+  const shop = CHAI.test(ln) || FOOD_PLACE.test(ln) || BUSINESS.test(ln);
+  return { name, category, shop };
 }

@@ -323,3 +323,32 @@
     animation: none !important;
   }
 }
+
+/* The last card: the preview takes whatever room is left, so Share and
+   WhatsApp always sit on screen without scrolling. */
+.card > .share-frame {
+  flex: 0 1 300px;
+  /* Beats the rule that stops every card part from shrinking. */
+  flex-shrink: 1 !important;
+  min-height: 130px;
+  width: auto;
+  max-width: 60%;
+  aspect-ratio: 9 / 16;
+}
+.card > .share-frame .share-preview {
+  height: 100%;
+  aspect-ratio: auto;
+}
+
+/* Short phones: the buttons come first, the preview below them. */
+@media (max-height: 700px) {
+  .card > .share-frame {
+    order: 2;
+    flex: none;
+    flex-shrink: 0 !important;
+    width: 124px;
+    max-width: none;
+    height: 220px;
+    min-height: 0;
+  }
+}

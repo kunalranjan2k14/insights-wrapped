@@ -31,7 +31,7 @@ export function computeStats(txns) {
   const byMerchant = new Map();
   for (const t of out) {
     if (t.name === 'Other' || t.name === 'UPI payment') continue;
-    const m = byMerchant.get(t.name) || { name: t.name, category: t.category, count: 0, amount: 0 };
+    const m = byMerchant.get(t.name) || { name: t.name, category: t.category, shop: t.shop, count: 0, amount: 0 };
     m.count++;
     m.amount += t.amount;
     byMerchant.set(t.name, m);
@@ -114,7 +114,7 @@ export function computeStats(txns) {
       const per = Array(raceMonths.length).fill(0);
       for (const t of out) if (t.name === m.name) per[monthIndex(t.date)]++;
       let run = 0;
-      return { name: m.name, category: m.category, counts: per.map((c) => (run += c)) };
+      return { name: m.name, category: m.category, shop: m.shop, counts: per.map((c) => (run += c)) };
     }),
   };
 
@@ -125,7 +125,13 @@ export function computeStats(txns) {
   const pairs = new Map();
   for (const t of out.filter(named)) {
     const k = `${t.name}|${Math.round(t.amount)}`;
-    const u = pairs.get(k) || { name: t.name, category: t.category, amount: Math.round(t.amount), count: 0 };
+    const u = pairs.get(k) || {
+      name: t.name,
+      category: t.category,
+      shop: t.shop,
+      amount: Math.round(t.amount),
+      count: 0,
+    };
     u.count++;
     pairs.set(k, u);
   }
@@ -147,7 +153,7 @@ export function computeStats(txns) {
   streak.currentFrom = runFrom;
 
   // Odd ones: ₹1 payments, and the same payment twice within a minute (the panic double tap).
-  const oneRupee = out.filter((t) => t.amount <= 1).length;
+  const oneRupee = out.filter((t) => t.amount === 1).length;
   let doubleTaps = 0;
   if (hasTimes) {
     const mins = (t) => +t.time.slice(0, 2) * 60 + +t.time.slice(3, 5);
@@ -167,7 +173,8 @@ export function computeStats(txns) {
   }
   const smallChange = out.filter((t) => t.amount <= SMALL_MAX);
 
-  // Bills and subscriptions: the same place, about the same amount, in 3 or more months.
+  // Bills and subscriptions: the same place, about once a month, in 4 or more
+  // months, at a steady price (one price change, like a plan going up, is fine).
   const recurring = new Map();
   for (const t of out.filter(named)) {
     if (t.category === 'invest' || t.amount > 3000) continue;
@@ -179,12 +186,11 @@ export function computeStats(txns) {
   }
   const subs = [...recurring.values()]
     .filter((r) => {
-      if (r.months.size < 3 || r.amounts.length > r.months.size * 1.5) return false;
-      const sorted = [...r.amounts].sort((a, b) => a - b);
-      const mid = sorted[Math.floor(sorted.length / 2)];
-      return r.amounts.filter((a) => Math.abs(a - mid) <= mid * 0.05).length >= Math.max(3, r.amounts.length * 0.75);
+      if (r.months.size < 4 || r.amounts.length > r.months.size * 1.25) return false;
+      const changes = r.amounts.filter((a, i) => i && Math.abs(a - r.amounts[i - 1]) > r.amounts[i - 1] * 0.05).length;
+      return changes <= Math.max(1, (r.amounts.length - 1) * 0.2);
     })
-    .map((r) => ({ name: r.name, months: r.months.size, total: r.total }))
+    .map((r) => ({ name: r.name, months: r.months.size, total: r.total, price: r.amounts.at(-1) }))
     .sort((a, b) => b.total - a.total);
 
   // The week (Monday to Sunday) you spent the most, against an average week.
@@ -216,7 +222,7 @@ export function computeStats(txns) {
   // Who owes whom: people you both paid and got money from.
   const people = new Map();
   const person = (name) => people.get(name) || { name, paid: 0, paidAmount: 0, got: 0, gotAmount: 0 };
-  for (const t of out.filter((x) => named(x) && x.category === 'other')) {
+  for (const t of out.filter((x) => named(x) && !x.shop && x.category === 'other')) {
     const p = person(t.name);
     p.paid++;
     p.paidAmount += t.amount;
@@ -407,7 +413,7 @@ export const BADGES = [
     why: 'Invested every month for a year',
     test: (s) => s.investMonths >= 12,
   },
-  { id: 'onerupee', icon: '🧐', name: '₹1 Mystery', why: 'Paid exactly ₹1. Why?', test: (s) => s.oneRupee >= 1 },
+  { id: 'onerupee', icon: '🧐', name: 'One-Coin Mystery', why: 'Paid exactly ₹1. Why?', test: (s) => s.oneRupee >= 1 },
   {
     id: 'doubletap',
     icon: '👆',

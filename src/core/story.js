@@ -53,6 +53,20 @@ export function playStory(opts) {
   let startX = 0;
   let startY = 0;
   let inGame = false;
+  // A phone sends a click after the finger lifts, at the same spot. When that
+  // lift just moved to a new card, the click would land on whatever game sits
+  // there (and pick a race lane for you), so it is swallowed.
+  let movedAt = -1e9;
+  stage.addEventListener(
+    'click',
+    (ev) => {
+      if (performance.now() - movedAt < 500) {
+        ev.stopPropagation();
+        ev.preventDefault();
+      }
+    },
+    true
+  );
   stage.addEventListener('pointerdown', (ev) => {
     inGame = !!ev.target.closest('[data-interactive], input');
     startX = ev.clientX;
@@ -63,6 +77,7 @@ export function playStory(opts) {
     const dx = ev.clientX - startX;
     const dy = ev.clientY - startY;
     if (Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy)) {
+      movedAt = performance.now();
       go(story.index + (dx < 0 ? 1 : -1));
       return;
     }
@@ -76,6 +91,7 @@ export function playStory(opts) {
       stage.appendChild(r);
       setTimeout(() => r.remove(), 700);
     }
+    movedAt = performance.now();
     go(story.index + (ev.clientX - rect.left < rect.width / 3 ? -1 : 1));
   });
   app.querySelector('.close').addEventListener('click', exit);

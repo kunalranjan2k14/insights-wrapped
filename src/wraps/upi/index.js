@@ -466,7 +466,7 @@ function play(stats, cards) {
     cards,
     label: 'Your UPI Wrapped story',
     formatters: { rupees },
-    makeShareImage: () => drawShareCard(stats),
+    makeShareImage: () => drawShareCard(stats, mode),
     makeCardImage: (spec) => drawStatCard(spec, stats.to.getFullYear()),
     cardShareText: (spec) => `${spec.text} Find yours on UPI Wrapped: https://${SITE_URL}`,
     shareFileName: `upi-wrapped-${stats.to.getFullYear()}.png`,

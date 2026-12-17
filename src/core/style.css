@@ -1526,11 +1526,11 @@ canvas.scratch {
   transition: width 0.3s ease;
 }
 
-.race .lane.lead .bar i {
+.race .lane.leader .bar i {
   background: var(--rani);
 }
 
-.race .lane.lead .who::before {
+.race .lane.leader .who::before {
   content: '👑 ';
 }
 
@@ -1920,9 +1920,8 @@ canvas.scratch {
   margin-top: -4px;
 }
 .trait {
-  font-size: 18px;
+  display: block;
   font-weight: 800;
-  margin-top: -6px;
 }
 .badges {
   display: grid;
@@ -1988,4 +1987,10 @@ canvas.scratch {
 .odd-list .per {
   font-size: 14px;
   opacity: 0.75;
+}
+.rank li small {
+  display: block;
+  font-size: 13px;
+  font-weight: 600;
+  opacity: 0.7;
 }

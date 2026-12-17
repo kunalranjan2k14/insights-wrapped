@@ -130,7 +130,8 @@ test('Merchant names and categories', () => {
     ['Paid to Raghu Tea Stall', 'Raghu Tea Stall', 'chai'],
   ];
   for (const [narration, name, category] of cases) {
-    assert.deepEqual(merchantOf(narration), { name, category }, narration);
+    const { name: n, category: c } = merchantOf(narration);
+    assert.deepEqual({ name: n, category: c }, { name, category }, narration);
   }
 });
 
@@ -478,4 +479,65 @@ test('Stage 4: in other units, with the real count among the choices', () => {
     c.html.includes(`${momos.toLocaleString('en-IN')}</button>`) ||
       c.html.includes(`>${momos.toLocaleString('en-IN')}<`)
   );
+});
+
+// What the independent Stage 4 review found.
+const pay = (m, d, amount, narration, type = 'debit') => ({
+  date: new Date(2026, m, d),
+  time: '12:00',
+  amount,
+  type,
+  narration,
+});
+
+test('Review: a local shop that refunds you is not a friend', () => {
+  const txns = Array.from({ length: 60 }, (_, i) =>
+    pay(i % 12, 1 + (i % 25), 500, `UPI/DR/${i}/GALAXY ELECTRICALS/ICIC/g@ybl/P`)
+  );
+  txns.push(pay(5, 3, 200, 'UPI/CR/9/GALAXY ELECTRICALS/ICIC/g@ybl/Refund', 'credit'));
+  const s = computeStats(txns);
+  assert.deepEqual(s.whom, []);
+  assert.notEqual(s.persona.id, 'treasurer');
+});
+
+test("Review: a friend paid with 'chai' in the note never reaches a share", () => {
+  const txns = Array.from({ length: 10 }, (_, i) => pay(i, 2, 20, `UPI/DR/${i}/RAHUL SHARMA/HDFC/r@okaxis/chai`));
+  const s = computeStats(txns);
+  for (const c of buildCards(s)) {
+    if (!c.share) continue;
+    const all = [c.share.kicker, c.share.big, c.share.line, c.share.text].join(' ');
+    assert.ok(!/Rahul/i.test(all), `${c.id} share: ${all}`);
+  }
+});
+
+test('Review: no badge name carries money', async () => {
+  const { BADGES } = await import('../src/wraps/upi/stats.js');
+  for (const b of BADGES) assert.doesNotMatch(b.name, /₹|\brs\b|rupee/i, b.name);
+});
+
+test('Review: subscriptions survive a price rise; a chai stall three times is not one', () => {
+  const netflix = Array.from({ length: 12 }, (_, m) =>
+    pay(m, 5, m < 6 ? 199 : 249, `UPI/DR/${m}/NETFLIX/HDFC/netflix@hdfcbank/M`)
+  );
+  const tapri = [0, 1, 2].map((m) => pay(m, 9, 10, `UPI/DR/${m}/RAMU TEA/YESB/q@ybl/P`));
+  const s = computeStats([...netflix, ...tapri]);
+  assert.deepEqual(
+    s.subs.map((x) => x.name),
+    ['Netflix']
+  );
+});
+
+test('Review: who-owes-whom asks no question when two friends tie', () => {
+  const txns = [];
+  for (const [name, n] of [
+    ['AMIT P', 3],
+    ['BOBBY Q', 2],
+  ]) {
+    for (let i = 0; i < n; i++) txns.push(pay(i, 4, 300, `UPI/DR/10${i}/${name}/HDFC/a@okaxis/Dinner`));
+    txns.push(pay(6, 4, 300, `UPI/CR/200/${name}/HDFC/a@okaxis/Back`, 'credit'));
+  }
+  const s = computeStats(txns);
+  assert.equal(s.whom.length, 2);
+  const card = buildCards(s).find((c) => c.id === 'whom');
+  assert.ok(!card.html.includes('class="quiz'), 'no quiz on a tie');
 });

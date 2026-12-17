@@ -99,10 +99,10 @@ export async function drawStatCard(spec, year) {
 // The top place that is a shop or brand, never a person: payees we can't
 // categorise (often friends, flatmates, family) stay off the share image.
 export function shareablePlace(s) {
-  return s.topByCount.find((m) => m.category !== 'other') || null;
+  return s.topByCount.find((m) => m.shop) || null;
 }
 
-export async function drawShareCard(s) {
+export async function drawShareCard(s, mode = 'roast') {
   await loadFonts();
 
   const c = document.createElement('canvas');
@@ -143,7 +143,7 @@ export async function drawShareCard(s) {
   }
   g.fillStyle = INK;
   g.font = `600 46px ${BODY}`;
-  y = wrap(g, s.persona.line, pad, y + 10, W - pad * 2, 60);
+  y = wrap(g, mode === 'roast' ? s.persona.roast : s.persona.line, pad, y + 10, W - pad * 2, 60);
 
   // Stat tiles: paper stickers with ink outlines and hard shadows
   const tiles = [];

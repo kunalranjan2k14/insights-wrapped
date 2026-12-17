@@ -333,7 +333,7 @@ with sync_playwright() as p:
     check("race: five lanes", g.locator(".card.active .race .lane").count() == 5)
     g.locator(".card.active .race .lane").first.click()
     g.wait_for_selector(".card.active .race.done", timeout=8000)
-    leader = (g.text_content(".card.active .race .lane.lead .who") or "").strip()
+    leader = (g.text_content(".card.active .race .lane.leader .who") or "").strip()
     check("race: the leader at the end is the #1", leader == "Raghu Tea Stall", leader)
 
     # This or that.
@@ -498,6 +498,9 @@ with sync_playwright() as p:
     for cid in ["usual", "subs", "week", "streak", "compare", "whom"]:
         check(f"stage 4: {cid} card is in the story", goto_card(cid))
         answer_quiz(cid)
+    goto_card("subs")
+    subs_rows = g.eval_on_selector_all(".card.active .rank li", "els => els.map(e => e.textContent)")
+    check("subs: each one shows what it costs a month", subs_rows and all("/mo" in r and "₹" in r for r in subs_rows), str(subs_rows))
     for gone in ["small", "odd", "festival"]:
         check(f"stage 4: {gone} card was removed", g.locator(f'.card[data-id="{gone}"]').count() == 0)
     goto_card("week")
@@ -523,6 +526,37 @@ with sync_playwright() as p:
     check("badges: still on the card after tapping", on("badges"))
     check("every card has a tone line", g.locator(".card .zing").count() >= len(ids) - 1)
 
+    # His phone report: tapping to the race card picked a lane by itself, and
+    # the leader's bar was drawn shorter than the runner-up's. A fresh page, so
+    # the race hasn't been played yet.
+    rc = browser.new_context(viewport={"width": 390, "height": 844}, device_scale_factor=2, is_mobile=True, has_touch=True)
+    gr = rc.new_page()
+    gr.goto(BASE)
+    gr.click("#sample")
+    gr.wait_for_selector(".card.active", timeout=15000)
+    gr.evaluate("""() => { for (let k = 0; k < 40; k++) { if (document.querySelector('.card.active').dataset.id === 'top') return;
+        document.dispatchEvent(new KeyboardEvent('keydown', {key: 'ArrowRight'})); } }""")
+    gr.wait_for_timeout(1200)
+    spot = None
+    for idx in range(6):
+        pt = gr.evaluate(f"(()=>{{const r=document.querySelectorAll('.card[data-id=race] .lane')[{idx}].getBoundingClientRect();return [r.left+r.width*0.7, r.top+r.height/2]}})()")
+        plain = gr.evaluate("([x,y])=>{const e=document.elementFromPoint(x,y);return !e.closest('[data-interactive],button,a,input')}", pt)
+        if plain:
+            spot = pt
+            break
+    check("race: found a plain spot on #1 over a race lane", spot is not None)
+    if spot:
+        gr.touchscreen.tap(spot[0], spot[1])
+        gr.wait_for_timeout(900)
+        check("race: tapping to it moved to the race", gr.get_attribute(".card.active", "data-id") == "race")
+        check("race: no lane picked by the tap that got you there", gr.locator(".card.active .lane.picked").count() == 0)
+    gr.wait_for_timeout(600)
+    gr.locator(".card.active .lane").nth(1).click()
+    gr.wait_for_selector(".card.active .race.done", timeout=15000)
+    widths = gr.evaluate("""[...document.querySelectorAll('.card.active .lane')].sort((a,b)=>a.style.getPropertyValue('--rank')-b.style.getPropertyValue('--rank')).map(l=>l.querySelector('i').getBoundingClientRect().width)""")
+    check("race: bars get shorter down the ranking, leader longest", all(widths[i] >= widths[i + 1] - 1 for i in range(len(widths) - 1)), str([round(w) for w in widths]))
+    rc.close()
+
     # Personality: the reel keeps spinning until you stop it.
     goto_card("persona")
     g.wait_for_timeout(1500)
@@ -540,6 +574,8 @@ with sync_playwright() as p:
     fits = g.evaluate("""() => { const n = document.querySelector('.card.active .persona-name'); const r = n.getBoundingClientRect(); return r.left >= -1 && r.right <= innerWidth + 1 }""")
     check("persona: the name fits on screen", fits)
     check("persona: shows a second trait", (g.text_content(".card.active .trait") or "").strip().startswith("…with"))
+    btm = g.evaluate("document.querySelector('.card.active .share-actions [data-act=share]').getBoundingClientRect().bottom")
+    check("persona: Share my card fits on a 390x844 screen without scrolling", btm <= 844, f"bottom={btm:.0f}")
     tally = (g.text_content(".card.active .tally") or "").strip()
     check("persona: total self-awareness across your games", "%" in tally and "games" in tally, tally)
     mg.close()

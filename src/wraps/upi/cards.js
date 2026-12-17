@@ -171,20 +171,19 @@ export function buildCards(s, { guess, isSample, mode = 'roast' } = {}) {
           });
       },
       // A shop or brand is named; a friend's name never leaves the phone.
-      share:
-        first.category !== 'other'
-          ? {
-              kicker: 'My #1',
-              big: first.name,
-              line: plural(first.count, 'payment'),
-              text: `My #1 on UPI: ${first.name}. ${plural(first.count, 'payment')}. No contest.`,
-            }
-          : {
-              kicker: 'My #1',
-              big: 'A real person',
-              line: plural(first.count, 'payment'),
-              text: `My #1 on UPI is a real person. ${plural(first.count, 'payment')}. They know who they are.`,
-            },
+      share: first.shop
+        ? {
+            kicker: 'My #1',
+            big: first.name,
+            line: plural(first.count, 'payment'),
+            text: `My #1 on UPI: ${first.name}. ${plural(first.count, 'payment')}. No contest.`,
+          }
+        : {
+            kicker: 'My #1',
+            big: 'A real person',
+            line: plural(first.count, 'payment'),
+            text: `My #1 on UPI is a real person. ${plural(first.count, 'payment')}. They know who they are.`,
+          },
       aurora: ['#ffd23f', '#7b5cff', '#fff6e0'],
       bg: '#ff3d7f',
       fg: '#fff6e0',
@@ -207,7 +206,7 @@ export function buildCards(s, { guess, isSample, mode = 'roast' } = {}) {
 
   if (s.race.series.length >= 3 && s.race.months.length >= 2) {
     const winner = s.race.series[0];
-    const named = winner.category !== 'other';
+    const named = winner.shop;
     cards.push({
       id: 'race',
       share: {
@@ -392,11 +391,10 @@ export function buildCards(s, { guess, isSample, mode = 'roast' } = {}) {
       share: {
         kicker: 'My usual',
         big: `${num(u.count)}×`,
-        line: u.category !== 'other' ? `the same order at ${u.name}` : 'the exact same payment',
-        text:
-          u.category !== 'other'
-            ? `My usual: the same order at ${u.name}, ${num(u.count)} times this year.`
-            : `I made the exact same UPI payment ${num(u.count)} times this year.`,
+        line: u.shop ? `the same order at ${u.name}` : 'the exact same payment',
+        text: u.shop
+          ? `My usual: the same order at ${u.name}, ${num(u.count)} times this year.`
+          : `I made the exact same UPI payment ${num(u.count)} times this year.`,
       },
       aurora: ['#ff3d7f', '#ffd23f', '#fff6e0'],
       bg: '#00b386',
@@ -441,7 +439,10 @@ export function buildCards(s, { guess, isSample, mode = 'roast' } = {}) {
         ${quizHtml('How many bills and subscriptions do you pay every month?', q.labels)}
         <ol class="rank" data-after-quiz hidden>${s.subs
           .slice(0, 5)
-          .map((x, i) => `<li><span>${i + 1}</span><span>${e(x.name)}</span><span>${num(x.months)} mo</span></li>`)
+          .map(
+            (x, i) =>
+              `<li><span>${i + 1}</span><span>${e(x.name)}<small>${plural(x.months, 'month')}, ${e(rupeesFull(x.total))}</small></span><span>${e(rupeesFull(x.price))}/mo</span></li>`
+          )
           .join('')}</ol>
         <p class="note" data-after-quiz hidden>${e(rupeesFull(total))} on autopilot this year. ${T('Sorted.', 'Cancel one. You know which.')}</p>`,
     });
@@ -580,10 +581,12 @@ export function buildCards(s, { guess, isSample, mode = 'roast' } = {}) {
     const back = s.whom.reduce((n, p) => n + p.got, 0);
     const top = s.whom.slice(0, 3);
     const best = top.reduce((a, b) => (b.got > a.got ? b : a));
+    // A tie would make one right answer wrong, so then there's no question.
+    const ask = top.length >= 2 && top.filter((p) => p.got === best.got).length === 1;
     cards.push({
       id: 'whom',
       mount: (el) => {
-        if (top.length < 2) return;
+        if (!ask) return;
         mountQuiz(el, {
           answer: top.indexOf(best),
           verdict: (right) =>
@@ -606,14 +609,14 @@ export function buildCards(s, { guess, isSample, mode = 'roast' } = {}) {
         <p class="kicker">Who owes whom</p>
         <p class="lead">You paid friends <b>${plural(paid, 'time')}</b>. They paid you back <b>${plural(back, 'time')}</b>.</p>
         ${
-          top.length >= 2
+          ask
             ? quizHtml(
                 'Who pays you back most often?',
                 top.map((p) => p.name)
               )
             : ''
         }
-        <ol class="rank owes" ${top.length >= 2 ? 'data-after-quiz hidden' : ''}>${s.whom
+        <ol class="rank owes" ${ask ? 'data-after-quiz hidden' : ''}>${s.whom
           .slice(0, 3)
           .map(
             (p) =>
@@ -663,9 +666,8 @@ export function buildCards(s, { guess, isSample, mode = 'roast' } = {}) {
     html: `
       <p class="kicker">Your UPI personality</p>
       <p class="big name sweep persona-name" data-final="${e(s.persona.name)}">${e(s.persona.name)}</p>
-      ${s.trait ? `<p class="trait">…${e(s.trait)}</p>` : ''}
       <button class="btn btn-small reel-stop" data-interactive>✋ Tap to stop the reel</button>
-      <p class="lead">${e(mode === 'roast' ? s.persona.roast : s.persona.line)}</p>${guessLine(guess, s.persona, isSample)}
+      <p class="lead">${s.trait ? `<b class="trait">…${e(s.trait)}.</b> ` : ''}${e(mode === 'roast' ? s.persona.roast : s.persona.line)}</p>${guessLine(guess, s.persona, isSample)}
       <p class="tally" hidden></p>
       <div class="share-frame glow"><img class="share-preview" alt="Your shareable card" /><span class="shine"></span></div>
       <div class="share-actions">

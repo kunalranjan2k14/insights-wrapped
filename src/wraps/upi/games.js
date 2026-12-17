@@ -321,7 +321,7 @@ export function mountRace(card, s) {
     order.forEach(({ i, n }, rank) => {
       const lane = lanes[i];
       lane.style.setProperty('--rank', rank);
-      lane.classList.toggle('lead', rank === 0 && n > 0);
+      lane.classList.toggle('leader', rank === 0 && n > 0);
       lane.querySelector('i').style.width = `${(n / final) * 100}%`;
       lane.querySelector('.n').textContent = num(n);
     });
@@ -651,6 +651,8 @@ export function mountReel(card, names) {
   const el = card.querySelector('.persona-name');
   const btn = card.querySelector('.reel-stop');
   const land = () => {
+    // Landed: give back the room kept for the longest name.
+    el.style.minHeight = '';
     confetti(card.closest('.stage'));
     sfx('tada');
     buzz([30, 40, 70]);
