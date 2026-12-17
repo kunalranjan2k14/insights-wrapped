@@ -232,6 +232,7 @@ test('Per-card share images: never money cards, never a person', () => {
   assert.equal(byId.spent.share, undefined);
   assert.equal(byId.big.share, undefined);
   for (const c of cards) if (c.share) assert.doesNotMatch(Object.values(c.share).join(' '), /₹/);
+  for (const c of cards) if (c.share) assert.ok(c.share.text, `${c.id} needs a WhatsApp message`);
   const person = Array.from({ length: 30 }, (_, i) => ({
     date: new Date(2026, 0, 1 + i),
     time: null,

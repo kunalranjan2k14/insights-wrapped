@@ -455,6 +455,7 @@ function play(stats, cards) {
     formatters: { rupees },
     makeShareImage: () => drawShareCard(stats),
     makeCardImage: (spec) => drawStatCard(spec, stats.to.getFullYear()),
+    cardShareText: (spec) => `${spec.text} Find yours on UPI Wrapped: https://${SITE_URL}`,
     shareFileName: `upi-wrapped-${stats.to.getFullYear()}.png`,
     shareText: `I'm "${stats.persona.name}" on UPI Wrapped. Make yours: https://${SITE_URL}`,
     onExit: () => mount(),

@@ -38,7 +38,7 @@ export function playStory(opts) {
         ${cards
           .map(
             (c, i) =>
-              `<section class="card" data-i="${i}" data-id="${c.id || ''}" aria-hidden="true" style="--bg:${c.bg};--fg:${c.fg};--accent:${c.accent};--a1:${c.aurora[0]};--a2:${c.aurora[1]};--a3:${c.aurora[2]}">${AURORA}${c.html}${c.share ? '<button class="card-share" data-act="share-card">Share this</button>' : ''}<div class="grain"></div></section>`
+              `<section class="card" data-i="${i}" data-id="${c.id || ''}" aria-hidden="true" style="--bg:${c.bg};--fg:${c.fg};--accent:${c.accent};--a1:${c.aurora[0]};--a2:${c.aurora[1]};--a3:${c.aurora[2]}">${AURORA}${c.html}${c.share ? cardShares(c.share, opts) : ''}<div class="grain"></div></section>`
           )
           .join('')}
       </div>
@@ -126,6 +126,16 @@ function go(i) {
   celebrate(cards[i], i);
 }
 
+// "Share" (the card as an image) and "WhatsApp" (a line of text and the link:
+// WhatsApp links can't carry images) for a card that can be shared.
+function cardShares(spec, opts) {
+  const text = opts.cardShareText ? opts.cardShareText(spec) : spec.text;
+  return `<div class="card-shares">
+    <button class="card-share" data-act="share-card">Share</button>
+    <a class="card-wa" href="https://wa.me/?text=${encodeURIComponent(text)}" target="_blank" rel="noopener">WhatsApp</a>
+  </div>`;
+}
+
 // Sound, buzz and falling things for the card that just arrived.
 function celebrate(card, i) {
   const stage = app.querySelector('.stage');
@@ -152,7 +162,7 @@ function celebrate(card, i) {
 function choreograph(card) {
   let t = 0.15;
   for (const el of card.querySelectorAll(
-    ':scope > :not(.aurora):not(.grain):not(.deco):not(.spacer):not(.card-share)'
+    ':scope > :not(.aurora):not(.grain):not(.deco):not(.spacer):not(.card-shares)'
   )) {
     if (el.matches('.big[data-count], .cups, .rank, .bars-list, .share-frame, .share-actions')) {
       replay(el, 'blur-in', t);

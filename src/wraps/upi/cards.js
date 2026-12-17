@@ -13,7 +13,12 @@ export function buildCards(s, { guess, isSample } = {}) {
 
   cards.push({
     id: 'intro',
-    share: { kicker: `My ${years} in UPI`, big: num(s.payments), line: `payments in ${plural(s.days, 'day')}` },
+    share: {
+      kicker: `My ${years} in UPI`,
+      big: num(s.payments),
+      line: `payments in ${plural(s.days, 'day')}`,
+      text: `I made ${num(s.payments)} UPI payments in ${years}.`,
+    },
     aurora: ['#ff3d7f', '#00b386', '#fff6e0'],
     bg: '#ffd23f',
     fg: '#1a1033',
@@ -49,7 +54,12 @@ export function buildCards(s, { guess, isSample } = {}) {
       // Only a shop or brand goes on an image; a friend's name never does.
       share:
         first.category !== 'other'
-          ? { kicker: 'My #1', big: first.name, line: plural(first.count, 'payment') }
+          ? {
+              kicker: 'My #1',
+              big: first.name,
+              line: plural(first.count, 'payment'),
+              text: `My #1 on UPI: ${first.name}. ${plural(first.count, 'payment')}. No contest.`,
+            }
           : undefined,
       aurora: ['#ffd23f', '#7b5cff', '#fff6e0'],
       bg: '#ff3d7f',
@@ -76,7 +86,12 @@ export function buildCards(s, { guess, isSample } = {}) {
       `<svg viewBox="0 0 24 24" style="animation-delay:${0.4 + i * 0.025}s" aria-hidden="true"><path d="M4 8h12v6a5 5 0 0 1-5 5H9a5 5 0 0 1-5-5V8Z" fill="#f6e7cf"/><path d="M16 10h1.5a2.5 2.5 0 0 1 0 5H16" stroke="#f6e7cf" stroke-width="2" fill="none"/><path d="M8 3c0 1.5 1.5 1.5 1.5 3M12 3c0 1.5 1.5 1.5 1.5 3" stroke="#ffb36b" stroke-width="1.6" fill="none" stroke-linecap="round"/></svg>`;
     cards.push({
       id: 'chai',
-      share: { kicker: 'The Chai Index', big: num(s.chai.count), line: 'chai-sized payments' },
+      share: {
+        kicker: 'The Chai Index',
+        big: num(s.chai.count),
+        line: 'chai-sized payments',
+        text: `My Chai Index: ${num(s.chai.count)} chai-sized UPI payments. Tapri ka asli customer.`,
+      },
       aurora: ['#ffd23f', '#ff5a36', '#fff6e0'],
       bg: '#7a3e1d',
       fg: '#fff6e0',
@@ -97,7 +112,12 @@ export function buildCards(s, { guess, isSample } = {}) {
   if (s.food.count >= 3) {
     cards.push({
       id: 'food',
-      share: { kicker: 'Delivery report', big: num(s.food.count), line: 'food orders' },
+      share: {
+        kicker: 'Delivery report',
+        big: num(s.food.count),
+        line: 'food orders',
+        text: `${num(s.food.count)} food orders on UPI. My kitchen is mostly decorative.`,
+      },
       aurora: ['#ffd23f', '#1a1033', '#fff6e0'],
       bg: '#ff5a36',
       fg: '#1a1033',
@@ -124,7 +144,12 @@ export function buildCards(s, { guess, isSample } = {}) {
     }).join('');
     cards.push({
       id: 'late',
-      share: { kicker: 'After 11 pm', big: num(s.late.count), line: 'late-night payments' },
+      share: {
+        kicker: 'After 11 pm',
+        big: num(s.late.count),
+        line: 'late-night payments',
+        text: `${num(s.late.count)} UPI payments after 11 pm. No regrets.`,
+      },
       aurora: ['#7b5cff', '#4dc3ff', '#ffd23f'],
       bg: '#1a1033',
       fg: '#fff6e0',

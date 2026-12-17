@@ -836,25 +836,46 @@ button {
   background: var(--haldi);
 }
 
-/* "Share this" sticker on every card that can be shared. */
-.card-share {
+/* "Share" and "WhatsApp" stickers on every card that can be shared. */
+.card-shares {
   position: absolute;
-  right: 18px;
-  bottom: calc(22px + var(--safe-bottom));
+  right: 16px;
+  bottom: calc(20px + var(--safe-bottom));
   z-index: 4;
+  display: flex;
+  gap: 8px;
+  transform: rotate(-2deg);
+}
+
+.card-share,
+.card-wa {
   font: 800 15px/1 var(--body);
-  padding: 11px 16px 9px;
+  padding: 11px 14px 9px;
   color: var(--ink);
   background: var(--paper);
   border: var(--line);
   border-radius: 999px;
   box-shadow: 3px 3px 0 var(--ink);
-  transform: rotate(-3deg);
+  text-decoration: none;
 }
 
-.card-share:active {
-  transform: rotate(-3deg) translate(2px, 2px);
+.card-wa {
+  background: #25d366;
+}
+
+.card-share:active,
+.card-wa:active {
+  transform: translate(2px, 2px);
   box-shadow: 1px 1px 0 var(--ink);
+}
+
+/* Keep card content and the hint clear of the share stickers. */
+.card:has(.card-shares) {
+  padding-bottom: calc(84px + var(--safe-bottom));
+}
+
+.card:has(.card-shares) .tap-hint {
+  align-self: flex-start;
 }
 
 /* Money rain and confetti. */
@@ -990,7 +1011,7 @@ button {
   z-index: 0;
 }
 
-.card > *:not(.deco):not(.aurora):not(.grain):not(.card-share) {
+.card > *:not(.deco):not(.aurora):not(.grain):not(.card-shares) {
   position: relative;
   z-index: 3;
 }
