@@ -26,7 +26,7 @@ with sync_playwright() as p:
     page.on("pageerror", lambda e: errors.append(str(e)))
     page.on("console", lambda m: m.type == "error" and errors.append(m.text))
 
-    page.goto(BASE)
+    page.goto(BASE + "#upi")
     page.wait_for_load_state("networkidle")
     page.screenshot(path=str(SHOTS / "00-home.png"))
     page.on("request", lambda r: requests_after_load.append(r.url))
@@ -50,7 +50,8 @@ with sync_playwright() as p:
 
     # 2) Each statement layout parses to the right totals.
     for f in ["bank-a.csv", "bank-b.xlsx", "bank-c.pdf", "app-d-locked.pdf"]:
-        page.goto(BASE)
+        page.goto("about:blank")
+        page.goto(BASE + "#upi")
         page.set_input_files("#file", str(FIX / f))
         if "locked" in f:
             page.wait_for_selector(".sheet input", timeout=20000)
@@ -70,7 +71,8 @@ with sync_playwright() as p:
         check(f"{f}: top merchant", top.strip() == "Raghu Tea Stall", f"got {top!r}, {ids} cards")
 
     # 3) Sample story: walk every card and screenshot it.
-    page.goto(BASE)
+    page.goto("about:blank")
+    page.goto(BASE + "#upi")
     page.click("#sample")
     page.wait_for_selector(".card.active")
     n = page.eval_on_selector_all(".card", "els => els.length")

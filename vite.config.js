@@ -58,23 +58,47 @@ function serviceWorkerPlugin() {
         './index.html',
         './favicon.svg',
         './manifest.webmanifest',
+        './icon-192.png',
+        './icon-512.png',
         ...Object.keys(bundle).map((f) => './' + f),
       ];
       const version = Date.now().toString(36);
-      const source = `// Generated at build time. Caches the app so it works offline. It never sees statement data.
+      const source = `// Generated at build time. Caches the app so it works offline, and receives chats
+// shared from other apps (WhatsApp → Export chat → Insights Wrapped). It never sends anything anywhere.
 const CACHE = 'insights-wrapped-${version}';
+const INBOX = 'shared-inbox';
 const FILES = ${JSON.stringify(files)};
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(FILES)).then(() => self.skipWaiting()));
 });
 self.addEventListener('activate', (e) => {
   e.waitUntil(
-    caches.keys().then((keys) => Promise.all(keys.filter((k) => k !== CACHE).map((k) => caches.delete(k)))).then(() => self.clients.claim())
+    caches.keys()
+      .then((keys) => Promise.all(keys.filter((k) => k !== CACHE).map((k) => caches.delete(k))))
+      .then(() => self.clients.claim())
   );
 });
+async function receiveShare(request) {
+  // Runs on the phone. The shared file goes into a private local cache for the page to pick up,
+  // and the page deletes it as soon as it has read it.
+  try {
+    const form = await request.formData();
+    const file = form.getAll('chat').find((f) => f && typeof f !== 'string' && /\\.(zip|txt)$/i.test(f.name || '')) || form.getAll('chat').find((f) => f && typeof f !== 'string');
+    if (file) {
+      const inbox = await caches.open(INBOX);
+      await inbox.put('./__shared-file__', new Response(file, { headers: { 'x-file-name': encodeURIComponent(file.name || 'chat.zip'), 'content-type': file.type || 'application/octet-stream' } }));
+    }
+  } catch (err) {}
+  return Response.redirect('./?shared=1#chat', 303);
+}
 self.addEventListener('fetch', (e) => {
   const url = new URL(e.request.url);
-  if (e.request.method !== 'GET' || url.origin !== location.origin) return;
+  if (url.origin !== location.origin) return;
+  if (e.request.method === 'POST' && url.pathname.endsWith('/share-target')) {
+    e.respondWith(receiveShare(e.request));
+    return;
+  }
+  if (e.request.method !== 'GET') return;
   e.respondWith(caches.match(e.request, { ignoreSearch: true, ignoreVary: true }).then((hit) => hit || fetch(e.request)));
 });
 `;

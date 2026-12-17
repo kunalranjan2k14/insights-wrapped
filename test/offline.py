@@ -6,7 +6,7 @@ with sync_playwright() as p:
     b = p.chromium.launch()
     ctx = b.new_context(viewport={"width": 390, "height": 844})
     pg = ctx.new_page()
-    pg.goto(BASE)
+    pg.goto(BASE + "#upi")
     pg.evaluate("navigator.serviceWorker.ready")
     pg.wait_for_timeout(1500)
     ctx.set_offline(True)

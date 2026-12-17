@@ -1,6 +1,9 @@
 # Insights Wrapped
 
-Spotify Wrapped-style stories from your own data, made entirely on your phone. First up: **UPI Wrapped**. Next: chat personas.
+Spotify Wrapped-style stories from your own data, made entirely on your phone:
+
+- **Chat Personas** (`#chat`): export a WhatsApp chat, group or one-on-one, and everyone gets a quirky persona (the Good Morning Broadcaster, the Night Owl, the Silent Reader…). On Android, once the site is added to the home screen, people can share the export straight from WhatsApp's share menu. Zips "with media" work too: only the chat text inside is read, without loading the photos.
+- **UPI Wrapped** (`#upi`): a bank or UPI statement turned into story cards.
 
 ## UPI Wrapped
 

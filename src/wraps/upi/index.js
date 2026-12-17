@@ -28,7 +28,7 @@ export function mount(error) {
   app.innerHTML = `
     <div class="home-aurora">${AURORA}<div class="grain"></div></div>
     <main class="home">
-      <div class="brand"><span class="brand-dot"></span>UPI WRAPPED</div>
+      <a class="brand" href="#">← INSIGHTS WRAPPED</a>
       <h1 class="hero-title"><span class="t">Your year in UPI</span><span class="year sweep">${year}</span></h1>
       <p class="hero-sub">Every chai, every 2 am Swiggy order, every split bill. Turned into stories you can share.</p>
       <div class="deck-wrap"><div class="deck" aria-hidden="true">${deckCards()}</div></div>

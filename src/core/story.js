@@ -9,6 +9,7 @@
 //   shareFileName,    // "upi-wrapped-2026.png"
 //   shareText,        // text that goes with the image when shared
 //   onExit,           // called on close / "Start over"
+//   actions,          // optional { name: (button) => void } for data-act="name" buttons
 // })
 //
 // Card HTML can use: .kicker .big .lead .note, [data-count] (+ data-format),
@@ -72,6 +73,7 @@ export function playStory(opts) {
     if (act === 'share') share();
     if (act === 'save') save();
     if (act === 'restart') exit();
+    else if (act && story.opts.actions?.[act]) story.opts.actions[act](ev.target.closest('[data-act]'));
   });
 
   go(0);
@@ -137,6 +139,16 @@ function countUp(card) {
     else el.textContent = fmt(to);
   };
   requestAnimationFrame(tick);
+}
+
+// Redraw the share image, e.g. after the user hides names.
+export function refreshShareImage(makeShareImage) {
+  if (!story) return;
+  story.opts.makeShareImage = makeShareImage;
+  if (story.shareUrl) URL.revokeObjectURL(story.shareUrl);
+  story.shareBlob = null;
+  story.shareUrl = null;
+  prepareShareImage();
 }
 
 async function prepareShareImage() {

@@ -50,11 +50,13 @@ jobs:
       - run: python -m playwright install --with-deps chromium
       - run: npm run build
       - run: python test/make_fixtures.py test/fixtures
+      - run: python test/make_chat_fixtures.py test/fixtures
       - name: Start preview server
         run: npx vite preview --port 4173 --strictPort &
       - run: npx --yes wait-on@8 http://localhost:4173/ --timeout 30000
       - run: python test/e2e.py http://localhost:4173/ test/fixtures shots/
       - run: python test/offline.py http://localhost:4173/ test/fixtures/bank-c.pdf
+      - run: python test/chat_e2e.py http://localhost:4173/ test/fixtures shots/
       - name: Upload card screenshots
         if: always()
         uses: actions/upload-artifact@v4

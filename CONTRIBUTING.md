@@ -45,7 +45,8 @@ src/
     site.js          site and repo URLs
   wraps/
     upi/             UPI Wrapped: statement parsers, stats, cards, share image
-    <next>/          the next Wrapped (e.g. chat personas) goes in its own folder
+    chat/            Chat Personas: WhatsApp export reader, personas, cards, share image
+  home.js            front page that links to each Wrapped (#upi, #chat)
 ```
 
 A new Wrapped exports `mount()` (draws its home screen) and builds cards for `playStory()` from `core/story.js`. If you need something in `core/`, change it in its own small pull request, so the other person sees it.
