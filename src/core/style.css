@@ -1064,8 +1064,16 @@ button {
   gap: 12px;
 }
 
-.share-actions .btn-primary {
-  grid-column: 1 / -1;
+.share-actions .btn {
+  padding-inline: 10px;
+  white-space: nowrap;
+}
+
+.btn-whatsapp {
+  background: #25d366;
+  color: var(--ink);
+  gap: 8px;
+  text-decoration: none;
 }
 
 .guess-line {

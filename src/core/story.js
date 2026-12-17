@@ -13,7 +13,8 @@
 // })
 //
 // Card HTML can use: .kicker .big .lead .note, [data-count] (+ data-format),
-// .share-frame > img.share-preview, and buttons with data-act="share|save|restart".
+// .share-frame > img.share-preview, buttons with data-act="share|save|restart",
+// and a link with data-whatsapp (pointed at WhatsApp with shareText).
 // A card with `share` gets its own "Share this" button; fx: 'rain' drops money;
 // an element with data-slot="a|b|c" and data-final spins like a slot machine.
 
@@ -87,6 +88,11 @@ export function playStory(opts) {
     if (act === 'save') save();
     if (act === 'restart') exit();
   });
+
+  // WhatsApp's link can carry text and the site link (not the image: that
+  // goes through the share menu). Nothing is sent until they tap it.
+  const wa = app.querySelector('[data-whatsapp]');
+  if (wa) wa.href = `https://wa.me/?text=${encodeURIComponent(opts.shareText)}`;
 
   go(0);
   prepareShareImage();

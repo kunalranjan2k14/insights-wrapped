@@ -132,6 +132,10 @@ with sync_playwright() as p:
     page.wait_for_function("document.querySelector('.share-preview')?.src?.startsWith('blob:')", timeout=10000)
     page.wait_for_timeout(500)
     page.screenshot(path=str(SHOTS / f"{n:02d}-card.png"))
+    wa = page.get_attribute(".card.active a.btn-whatsapp", "href") or ""
+    from urllib.parse import unquote
+    check("WhatsApp button opens WhatsApp with the link", wa.startswith("https://wa.me/?text=") and "insights-wrapped" in unquote(wa), wa[:80])
+    check("WhatsApp message names the personality, no money", "Devotee" in unquote(wa) and "₹" not in unquote(wa), unquote(wa))
     # Save the share image itself
     with page.expect_download() as dl:
         page.click('[data-act="save"]')

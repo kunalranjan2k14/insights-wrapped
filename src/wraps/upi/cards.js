@@ -1,6 +1,8 @@
 import { num, rupees, rupeesFull, day, month, dayYear, escapeHtml as e, plural } from '../../core/format.js';
 import { PERSONAS, DEFAULT_PERSONA } from './stats.js';
 
+const WHATSAPP = `<svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5a9.5 9.5 0 0 0-8.2 14.3L2.5 21.5l4.8-1.3A9.5 9.5 0 1 0 12 2.5Z" fill="#fff" stroke="#1a1033" stroke-width="1.6"/><path d="M8.6 7.6c.3-.6.6-.6.9-.6h.6c.2 0 .4 0 .6.5l.8 1.9c.1.3 0 .5-.1.7l-.6.7c-.1.2-.2.4 0 .6.6 1 1.6 2 2.7 2.6.2.1.4.1.6-.1l.7-.8c.2-.2.4-.3.7-.2l1.8.9c.3.1.4.3.4.5 0 .6-.3 1.4-1 1.8-.7.4-1.6.5-3.2-.1a10.6 10.6 0 0 1-5.2-5c-.6-1.4-.3-2.6.1-3.1Z" fill="#1a1033"/></svg>`;
+
 // Each card: { id, bg, fg, accent, html, count? } - count is an animated number { selector, to, format }
 export function buildCards(s, { guess, isSample } = {}) {
   const cards = [];
@@ -165,6 +167,7 @@ export function buildCards(s, { guess, isSample } = {}) {
       <div class="share-frame glow"><img class="share-preview" alt="Your shareable card" /><span class="shine"></span></div>
       <div class="share-actions">
         <button class="btn btn-primary glow" data-act="share">Share my card</button>
+        <a class="btn btn-whatsapp" data-whatsapp target="_blank" rel="noopener">${WHATSAPP}WhatsApp</a>
         <button class="btn btn-ghost btn-small" data-act="save">Save image</button>
         <button class="btn btn-ghost btn-small" data-act="restart">Start over</button>
       </div>`,
