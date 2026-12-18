@@ -284,14 +284,15 @@ async function shareCard(i) {
   const blob = await s.opts.makeCardImage(spec);
   if (story !== s || !blob) return;
   const name = s.opts.shareFileName.replace('.png', `-${s.opts.cards[i].id}.png`);
-  await shareBlob(blob, name);
+  // This card's own message, not the final card's.
+  await shareBlob(blob, name, s.opts.cardShareText ? s.opts.cardShareText(spec) : spec.text);
 }
 
-async function shareBlob(blob, fileName) {
+async function shareBlob(blob, fileName, text = story.opts.shareText) {
   const file = new File([blob], fileName, { type: 'image/png' });
   if (navigator.canShare && navigator.canShare({ files: [file] })) {
     try {
-      await navigator.share({ files: [file], text: story.opts.shareText });
+      await navigator.share({ files: [file], text });
       return;
     } catch (err) {
       if (err && err.name === 'AbortError') return;

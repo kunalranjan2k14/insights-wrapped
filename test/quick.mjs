@@ -661,3 +661,39 @@ test('His report: sound levels. Every sound has a loudness tier and a measured l
   const t = fx.TARGET_DB;
   assert.ok(t.background < t.feedback && t.feedback < t.moment);
 });
+
+test('His call: what goes out with every share and WhatsApp message', async () => {
+  const { cardMessage, finalMessage } = await import('../src/wraps/upi/share.js');
+  const s = computeStats(sampleTransactions(2025));
+  const friends = /rahul|priya|ankit|sneha|vikram/i;
+  for (const mode of ['roast', 'nice']) {
+    const cards = buildCards(s, { mode });
+    for (const c of cards.filter((x) => x.share)) {
+      const msg = cardMessage(c.share);
+      assert.doesNotMatch(msg, /₹|\brs\.?\s?\d/i, `${c.id}: no money`);
+      assert.doesNotMatch(msg, friends, `${c.id}: no friends' names`);
+      assert.match(msg, /What's yours\? → https:\/\/\S+ #UPIWrapped$/, `${c.id}: asks back, links`);
+      assert.ok(c.share.icon && c.share.bg && c.share.persona, `${c.id}: image has icon, colours, personality`);
+      if (c.share.zing) assert.ok(msg.includes(c.share.zing), `${c.id}: carries the verdict`);
+    }
+    const fin = finalMessage(s, mode);
+    assert.ok(fin.includes(s.persona.name) && fin.includes(mode === 'roast' ? s.persona.roast : s.persona.line));
+    assert.doesNotMatch(fin, /₹/);
+    assert.doesNotMatch(fin, friends);
+    assert.match(fin, /#UPIWrapped$/);
+  }
+  // The verdict follows the tone they picked.
+  const chai = (mode) => buildCards(s, { mode }).find((c) => c.id === 'chai').share.zing;
+  assert.notEqual(chai('roast'), chai('nice'));
+});
+
+test('His call: a pasted link shows a big preview image, title and description', async () => {
+  const { readFileSync } = await import('node:fs');
+  const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+  for (const tag of ['og:title', 'og:description', 'og:image', 'twitter:card', 'twitter:image'])
+    assert.match(html, new RegExp(`(property|name)="${tag}"`), tag);
+  assert.match(html, /twitter:card" content="summary_large_image"/);
+  const png = readFileSync(new URL('../public/og.png', import.meta.url));
+  assert.equal(png.readUInt32BE(16), 1200);
+  assert.equal(png.readUInt32BE(20), 630);
+});

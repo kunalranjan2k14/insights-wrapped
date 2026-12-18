@@ -18,12 +18,14 @@ function loadFonts() {
   ]).catch(() => {});
 }
 
-function paintPoster(g, W, H) {
-  // Haldi-yellow poster with halftone dots
-  g.fillStyle = '#ffd23f';
+// A poster in `bg` with halftone dots in `dots` (haldi yellow and orange by default).
+function paintPoster(g, W, H, bg = '#ffd23f', dots = '#ff5a36') {
+  g.fillStyle = bg;
   g.fillRect(0, 0, W, H);
-  g.fillStyle = 'rgba(255,90,54,0.28)';
+  g.globalAlpha = 0.28;
+  g.fillStyle = dots;
   for (let y = 18; y < H; y += 36) for (let x = 18; x < W; x += 36) g.fillRect(x - 2, y - 2, 4, 4);
+  g.globalAlpha = 1;
 
   // Poster shapes with ink outlines
   g.lineWidth = 8;
@@ -104,36 +106,91 @@ function lines(g, text, maxW) {
   return out;
 }
 
-function paintFooter(g, H, pad) {
-  g.fillStyle = INK;
-  g.font = `400 64px ${DISPLAY}`;
-  g.fillText('MAKE YOURS →', pad, H - 220);
-  g.font = `800 40px ${BODY}`;
-  g.fillText(SITE_URL, pad, H - 156);
-  g.font = `600 32px ${BODY}`;
-  g.fillText('Runs on your phone. Your statement is never uploaded.', pad, H - 100);
+// "Make yours" and the link, small, along the bottom.
+function paintFooterSmall(g, pad, color = INK) {
+  const fy = FOOTER;
+  g.fillStyle = color;
+  g.font = `400 46px ${DISPLAY}`;
+  g.fillText('MAKE YOURS →', pad, fy + 44);
+  g.font = `800 30px ${BODY}`;
+  g.fillText(SITE_URL, pad, fy + 88);
+  g.font = `600 24px ${BODY}`;
+  g.fillText('Runs on your phone. Your statement is never uploaded.', pad, fy + 124);
 }
 
-// One story card as its own share image: { kicker, big, line }. Callers only
-// pass cards without money amounts or people's names (see cards.js).
+// One story card as its own share image, in that card's own colours: its icon,
+// the number, the roast (or kind) verdict in a speech bubble, and the
+// sharer's personality as the hook. spec: { kicker, big, line, bg, fg, accent,
+// icon, zing, persona }. Callers only pass cards without money amounts or
+// people's names (see cards.js).
 export async function drawStatCard(spec, year) {
   await loadFonts();
+  const img = spec.icon ? await iconImage(spec.icon) : null;
   const c = document.createElement('canvas');
   c.width = W;
   c.height = H;
   const g = c.getContext('2d');
-  paintPoster(g, W, H);
-  const pad = 88;
+  const bg = spec.bg || '#ffd23f';
+  const fg = spec.fg || INK;
+  const pop = spec.accent && spec.accent !== bg ? spec.accent : '#ff3d7f';
+  paintPoster(g, W, H, bg, pop);
+  const pad = 80;
   g.textBaseline = 'alphabetic';
-  drawSticker(g, `UPI WRAPPED ${year}`, pad, 110, PAPER, INK, -0.03);
-  drawSticker(g, spec.kicker.toUpperCase(), pad, 420, INK, '#ffd23f', 0.02);
-  g.fillStyle = '#ff3d7f';
-  fitText(g, spec.big.toUpperCase(), pad + 14, 864, W - pad * 2, 360, '400', DISPLAY);
-  g.fillStyle = INK;
-  fitText(g, spec.big.toUpperCase(), pad, 850, W - pad * 2, 360, '400', DISPLAY);
-  g.font = `800 64px ${BODY}`;
-  wrap(g, spec.line, pad, 1000, W - pad * 2, 80);
-  paintFooter(g, H, pad);
+  drawSticker(g, `UPI WRAPPED ${year}`, pad, 96, PAPER, INK, -0.03);
+
+  // The card's icon on a big paper disc
+  if (img) {
+    const cx = W - 230;
+    const cy = 400;
+    g.beginPath();
+    g.arc(cx + 10, cy + 10, 150, 0, Math.PI * 2);
+    g.fillStyle = INK;
+    g.fill();
+    g.beginPath();
+    g.arc(cx, cy, 150, 0, Math.PI * 2);
+    g.fillStyle = PAPER;
+    g.fill();
+    g.lineWidth = 8;
+    g.strokeStyle = INK;
+    g.stroke();
+    g.drawImage(img, cx - 100, cy - 100, 200, 200);
+  }
+
+  drawSticker(g, spec.kicker.toUpperCase(), pad, 640, INK, pop === INK ? '#ffd23f' : pop, 0.02);
+  g.fillStyle = pop === fg ? INK : pop;
+  fitText(g, spec.big.toUpperCase(), pad + 12, 1032, W - pad * 2, 320, '400', DISPLAY);
+  g.fillStyle = fg;
+  fitText(g, spec.big.toUpperCase(), pad, 1020, W - pad * 2, 320, '400', DISPLAY);
+  g.font = `800 56px ${BODY}`;
+  const lineEnd = wrap(g, spec.line, pad, 1120, W - pad * 2, 68);
+
+  // The verdict, in a speech bubble
+  if (spec.zing) {
+    g.font = `600 46px ${BODY}`;
+    const words = lines(g, `“${spec.zing}”`, W - pad * 2 - 80).slice(0, 3);
+    const top = lineEnd + 70;
+    const h = 96 + words.length * 56;
+    roundRect(g, pad + 8, top + 8, W - pad * 2, h, 30, INK);
+    roundRect(g, pad, top, W - pad * 2, h, 30, PAPER);
+    g.lineWidth = 6;
+    g.strokeStyle = INK;
+    g.stroke();
+    g.fillStyle = '#ff3d7f';
+    g.font = `800 30px ${BODY}`;
+    g.fillText('UPI WRAPPED SAYS:', pad + 40, top + 56);
+    g.fillStyle = INK;
+    g.font = `600 46px ${BODY}`;
+    words.forEach((l, k) => g.fillText(l, pad + 40, top + 116 + k * 56));
+  }
+
+  // The hook: who the sharer is
+  if (spec.persona) {
+    g.fillStyle = fg;
+    g.font = `800 30px ${BODY}`;
+    g.fillText('MY UPI PERSONALITY', pad, H - 330);
+    drawSticker(g, spec.persona.toUpperCase(), pad, H - 306, PAPER, INK, -0.02);
+  }
+  paintFooterSmall(g, pad, fg);
   return new Promise((resolve) => c.toBlob((b) => resolve(b), 'image/png'));
 }
 
@@ -302,15 +359,23 @@ export async function drawShareCard(s, mode = 'roast') {
     if (img) g.drawImage(img, cx - 36, cy - 36, 72, 72);
   });
 
-  // Make yours, smaller
-  const fy = FOOTER;
-  g.fillStyle = INK;
-  g.font = `400 46px ${DISPLAY}`;
-  g.fillText('MAKE YOURS →', pad, fy + 44);
-  g.font = `800 30px ${BODY}`;
-  g.fillText(SITE_URL, pad, fy + 88);
-  g.font = `600 24px ${BODY}`;
-  g.fillText('Runs on your phone. Your statement is never uploaded.', pad, fy + 124);
+  paintFooterSmall(g, pad);
 
   return new Promise((resolve) => c.toBlob((b) => resolve(b), 'image/png'));
+}
+
+// What goes out with a shared card (and in its WhatsApp message): the fact,
+// UPI Wrapped's verdict, and a question back to the friend. No money, no names.
+export function cardMessage(spec) {
+  const verdict = spec.zing ? `\nUPI Wrapped's verdict: "${spec.zing}"` : '';
+  return `${spec.text}${verdict}\n\nWhat's yours? → https://${SITE_URL} #UPIWrapped`;
+}
+
+// What goes out with the final card: the personality and its roast.
+export function finalMessage(stats, mode = 'roast') {
+  const p = stats.persona;
+  const trait = stats.trait ? `, ${stats.trait}` : '';
+  const said = mode === 'roast' ? p.roast : p.line;
+  const badges = stats.badges.length ? `\n${stats.badges.length} of ${stats.badgeList.length} badges unlocked.` : '';
+  return `UPI Wrapped says I'm ${p.name}${trait}.\n"${said}"${badges}\n\nWhat's your UPI personality? → https://${SITE_URL} #UPIWrapped`;
 }

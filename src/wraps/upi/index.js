@@ -4,7 +4,7 @@ import { feel } from '../../core/fx.js';
 import { parseStatement, PasswordNeeded, UnsupportedFile } from './parse/index.js';
 import { computeStats, PERSONAS, DEFAULT_PERSONA } from './stats.js';
 import { buildCards, teaserLines } from './cards.js';
-import { drawShareCard, drawStatCard } from './share.js';
+import { drawShareCard, drawStatCard, cardMessage, finalMessage } from './share.js';
 import { sampleTransactions } from './sample.js';
 import { num, rupees, escapeHtml as e, wrappedYear } from '../../core/format.js';
 import {
@@ -495,9 +495,9 @@ function play(stats, cards) {
     formatters: { rupees },
     makeShareImage: () => drawShareCard(stats, mode),
     makeCardImage: (spec) => drawStatCard(spec, stats.to.getFullYear()),
-    cardShareText: (spec) => `${spec.text} Find yours on UPI Wrapped: https://${SITE_URL}`,
+    cardShareText: (spec) => cardMessage(spec),
     shareFileName: `upi-wrapped-${stats.to.getFullYear()}.png`,
-    shareText: `I'm "${stats.persona.name}" on UPI Wrapped. Make yours: https://${SITE_URL}`,
+    shareText: finalMessage(stats, mode),
     onExit: () => mount(),
   });
 }

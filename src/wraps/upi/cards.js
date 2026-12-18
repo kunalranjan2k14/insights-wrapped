@@ -683,13 +683,22 @@ export function buildCards(s, { guess, isSample, mode = 'roast' } = {}) {
   });
 
   // One extra line per card, in the tone they picked on the home screen.
+  // The same line becomes the verdict on the card's share image and message,
+  // which also carry the card's colours, its icon and the sharer's personality.
   for (const c of cards) {
     const z = ZINGS[c.id];
-    if (z)
-      c.html = c.html.replace(
-        /(<p class="kicker">[^<]*<\/p>)/,
-        `$1<p class="zing">${e(z[mode === 'roast' ? 1 : 0])}</p>`
-      );
+    const zing = z ? z[mode === 'roast' ? 1 : 0] : null;
+    if (zing) c.html = c.html.replace(/(<p class="kicker">[^<]*<\/p>)/, `$1<p class="zing">${e(zing)}</p>`);
+    if (c.share)
+      c.share = {
+        ...c.share,
+        zing,
+        bg: c.bg,
+        fg: c.fg,
+        accent: c.accent,
+        icon: CARD_ICONS[c.id],
+        persona: s.persona.name,
+      };
   }
   return cards;
 }
@@ -728,6 +737,27 @@ function weekChoices(s) {
 }
 
 const dayKeyOf = (d) => `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`;
+
+// Each card's icon on its share image.
+const CARD_ICONS = {
+  intro: 'doubletap',
+  spent: 'sale',
+  heatmap: 'early',
+  clock: 'twoam',
+  top: 'loyal',
+  race: 'bigday',
+  versus: 'round',
+  chai: 'chai100',
+  food: 'delivery',
+  late: 'owl',
+  big: 'bigday',
+  subs: 'subs',
+  week: 'quick',
+  streak: 'streak',
+  compare: 'momos',
+  whom: 'treasurer',
+  badges: 'loyal',
+};
 
 // [kind, roast] per card. Roasts tease habits, never money troubles, religion,
 // caste or region.
