@@ -9,11 +9,15 @@ const BRANDS = [
   ['Blinkit', /blinkit|grofers/, 'quick'],
   ['Zepto', /zepto|kiranakart/, 'quick'],
   ['BigBasket', /bigbasket|bbnow|supermarket grocery/, 'quick'],
-  ['DMart', /dmart|avenue supermarts/, 'shopping'],
+  ['DMart', /dmart|avenue supermarts/, 'grocery'],
   ['JioMart', /jiomart|reliance retail|reliance smart/, 'shopping'],
   ['Zudio', /zudio/, 'shopping'],
   ['Westside', /westside|trent limited/, 'shopping'],
-  ['Ratnadeep', /ratnadeep/, 'shopping'],
+  ['Ratnadeep', /ratnadeep/, 'grocery'],
+  ["Namdhari's", /namdhari/, 'grocery'],
+  ["Nature's Basket", /nature'?s basket/, 'grocery'],
+  ['More', /more retail|\bmore supermarket/, 'grocery'],
+  ["Spencer's", /spencer'?s/, 'grocery'],
   ['Decathlon', /decathlon/, 'shopping'],
   ['IKEA', /ikea/, 'shopping'],
   ["McDonald's", /mc ?donald|hardcastle|westlife/, 'eatout'],
@@ -32,10 +36,20 @@ const BRANDS = [
   ['Rapido', /rapido|roppen/, 'travel'],
   ['Namma Yatri', /namma ?yatri|juspay/, 'travel'],
   ['Namma Metro', /bmrcl|namma metro/, 'travel'],
-  ['IRCTC', /irctc/, 'travel'],
-  ['IndiGo', /indigo|interglobe/, 'travel'],
-  ['FASTag', /fastag/, 'travel'],
-  ['Airbnb', /airbnb/, 'travel'],
+  // Trips: flights, trains, stays. Kept apart from everyday cabs and metro.
+  ['IRCTC', /irctc/, 'trip'],
+  ['IndiGo', /indigo|interglobe/, 'trip'],
+  ['Air India', /air ?india|vistara|tata sia/, 'trip'],
+  ['Akasa Air', /akasa/, 'trip'],
+  ['SpiceJet', /spicejet/, 'trip'],
+  ['MakeMyTrip', /makemytrip|make my trip/, 'trip'],
+  ['Goibibo', /goibibo|ibibo/, 'trip'],
+  ['Cleartrip', /cleartrip/, 'trip'],
+  ['ixigo', /ixigo|le travenues/, 'trip'],
+  ['EaseMyTrip', /easemytrip|easy trip planners/, 'trip'],
+  ['Airbnb', /airbnb/, 'trip'],
+  ['OYO', /\boyo\b|oravel/, 'trip'],
+  ['FASTag', /fastag/, 'fuel'],
   ['Netflix', /netflix/, 'fun'],
   ['Spotify', /spotify/, 'fun'],
   ['BookMyShow', /bookmyshow|bigtree/, 'fun'],
@@ -61,13 +75,20 @@ const BRANDS = [
   ['SIP', /\bsip\b|mutual fund|bse limited|indian clearing/, 'invest'],
   ['Cult.fit', /cult\.?fit|curefit/, 'health'],
   ['Pharmacy', /pharmacy|medplus|apollo|1mg|netmeds|pharmeasy/, 'health'],
-  ['Petrol', /petrol|fuel|filling station|hpcl|bpcl|indian oil|iocl|shell/, 'travel'],
+  ['Petrol', /petrol|fuel|filling station|service stati|hpcl|bpcl|indian oil|iocl|shell/, 'fuel'],
   ['ATM cash', /\batm\b|cash wdl|nwd|cash withdrawal/, 'cash'],
   // A loan instalment: never a subscription, a shop on a share card, or a joke.
   ['Loan EMI', /loan install|loan repay|\bemi\b/, 'loan'],
 ];
 
 const CHAI = /\b(tea|chai|chaa|tapri|tea stall|tea point|chai wala|chaiwala|chaayos)\b/;
+// Generic names, for payees no brand rule caught.
+const STAY =
+  /\b(resorts?|guest ?house|home ?stay|residency|lodge|hospitality|hospitalities|vivanta|zostel|treebo|fabhotels?)\b/;
+const GROCERY =
+  /\b(kirana|provisions?|general stores?|departmental|super ?market|dairy|milk|vegetables?|sabzi|fruits|farm fresh|grocery|groceries)\b/;
+const HEALTH =
+  /\b(medicals?|medicines?|chemists?|pharma|clinic|hospital|dental|diagnostics?|healthcare|health care|labs?)\b/;
 const FOOD_PLACE =
   /\b(hotel|cafe|caf[eé]|restaurant|bakery|bakers|darshini|tiffin|canteen|mess|biryani|juice|sweets|dhaba|food)\b/;
 
@@ -179,9 +200,12 @@ export function merchantOf(narration) {
   const ln = name.toLowerCase();
   let category = 'other';
   if (CHAI.test(ln) || CHAI.test(lower)) category = 'chai';
+  else if (STAY.test(ln)) category = 'trip';
+  else if (HEALTH.test(ln)) category = 'health';
+  else if (GROCERY.test(ln)) category = 'grocery';
   else if (FOOD_PLACE.test(ln)) category = 'eatout';
   // A shop by its own name. A person paid with "chai" in the note is still a
   // person, so their name never reaches a share.
-  const shop = CHAI.test(ln) || FOOD_PLACE.test(ln) || BUSINESS.test(ln);
+  const shop = [CHAI, STAY, HEALTH, GROCERY, FOOD_PLACE, BUSINESS].some((re) => re.test(ln));
   return { name, category, shop };
 }

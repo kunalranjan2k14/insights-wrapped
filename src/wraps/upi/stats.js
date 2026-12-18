@@ -14,6 +14,8 @@ function isLateNight(time) {
   return h >= 23 || h < 4;
 }
 
+const GULLY_MAX = 1000; // a local, everyday payment, not rent or a big transfer
+
 export function computeStats(txns) {
   const enriched = txns.map((t) => ({ ...t, ...merchantOf(t.narration) }));
   const out = enriched.filter((t) => t.type === 'debit');
@@ -253,6 +255,21 @@ export function computeStats(txns) {
   const saleSplurge = shopping.some((t) => t.amount >= 5000 && (t.date.getMonth() === 9 || t.date.getMonth() === 10));
   const metro = out.filter((t) => /metro|bmrcl|dmrc/i.test(t.name)).length;
   const roundFigures = out.filter((t) => t.amount >= 100 && t.amount % 100 === 0).length;
+  // Local, everyday payments to people by name: in India the sabziwala, the
+  // ironing uncle and the auto bhaiya are often paid on a personal UPI ID.
+  // Friends you swap money with (who owes whom) don't count.
+  const friends = new Set(whom.map((p) => p.name));
+  const gullyPays = out.filter(
+    (t) => named(t) && !t.shop && t.category === 'other' && t.amount <= GULLY_MAX && !friends.has(t.name)
+  );
+  const shops = new Set(out.filter((t) => named(t) && t.shop).map((t) => t.name)).size;
+  // Trips: trip payments (flights, stays, trains) more than 4 days apart start a new trip.
+  let tripCount = 0;
+  let lastTrip = -Infinity;
+  for (const t of cat('trip')) {
+    if (t.date - lastTrip > 4 * 86400000) tripCount++;
+    lastTrip = t.date;
+  }
 
   const stats = {
     from: first,
@@ -299,6 +316,13 @@ export function computeStats(txns) {
     saleSplurge,
     metro,
     roundFigures,
+    gully: { count: gullyPays.length, people: new Set(gullyPays.map((t) => t.name)).size },
+    shops,
+    tripCount,
+    trips: cat('trip').length,
+    fuel: cat('fuel').length,
+    grocery: cat('grocery').length,
+    fun: cat('fun').length,
   };
   const [primary, second] = personaOf(stats);
   stats.persona = primary;
@@ -359,12 +383,14 @@ function badgesFor(s) {
 // (at 60%+ of its bar) their second trait. Each has a kind line and a roast;
 // the roasts tease habits, never money troubles, religion, caste or region.
 const share = (n, s) => n / s.payments;
+// A full year scales bars that count things (not shares) down for shorter statements.
+const yearOf = (s) => Math.min(1, Math.max(0.25, s.days / 365));
 export const PERSONAS = [
   {
     id: 'midnight',
     name: 'The Midnight Spender',
     trait: 'with night-owl tendencies',
-    score: (s) => (s.hasTimes ? s.late.share / 0.12 : 0),
+    score: (s) => (s.hasTimes ? s.late.share / 0.15 : 0),
     line: 'Your UPI PIN knows what 1 am looks like.',
     roast: 'Nothing good is bought after midnight. You have tested this theory. A lot.',
   },
@@ -388,7 +414,7 @@ export const PERSONAS = [
     id: 'tapri',
     name: 'The Tapri Loyalist',
     trait: 'with Tapri tendencies',
-    score: (s) => share(s.chai.count, s) / 0.3,
+    score: (s) => share(s.chai.count, s) / 0.22,
     line: 'Small payments, big loyalty. The chai wala knows your order.',
     roast: 'The chai wala knows your order, your mood and your excuses.',
   },
@@ -412,17 +438,17 @@ export const PERSONAS = [
     id: 'shopper',
     name: 'The Add-to-Cart Athlete',
     trait: 'with add-to-cart reflexes',
-    score: (s) => share(s.shopping, s) / 0.1,
+    score: (s) => share(s.shopping, s) / 0.13,
     line: 'Retail therapy, practised professionally.',
-    roast: 'Your delivery guy knows your building better than your neighbours do.',
+    roast: 'Your cart has more saved items than your phone has photos.',
   },
   {
     id: 'eatout',
-    name: 'The Darshini Regular',
-    trait: 'with darshini loyalty',
+    name: 'The Eat-Out Regular',
+    trait: 'with eat-out loyalty',
     score: (s) => share(s.eatout, s) / 0.12,
-    line: 'Fast dosas, standing tables, happy life.',
-    roast: 'You have eaten more dosas standing up than sitting down.',
+    line: 'Why cook when the waiter already knows your order?',
+    roast: 'Your kitchen is spotless because it has never been used.',
   },
   {
     id: 'treasurer',
@@ -472,9 +498,51 @@ export const PERSONAS = [
     id: 'explorer',
     name: 'The Scan-Everything Explorer',
     trait: 'with explorer energy',
-    score: (s) => s.uniqueMerchants / (120 * Math.min(1, Math.max(0.25, s.days / 365))),
+    // Shops only: people paid by name are the Gully Regular's.
+    score: (s) => s.shops / (120 * yearOf(s)),
     line: 'New shop, new QR, no hesitation.',
     roast: 'You have scanned more QR codes than you have read books.',
+  },
+  {
+    id: 'gully',
+    name: 'The Gully Regular',
+    trait: 'with gully-regular energy',
+    score: (s) => share(s.gully.count, s) / 0.3,
+    line: 'Every bhaiya in your lane has your UPI ID.',
+    roast:
+      'The sabziwala, the ironing uncle and the chai bhaiya all have you saved. You have not touched cash since 2019.',
+  },
+  {
+    id: 'jetsetter',
+    name: 'The Jet-Setter',
+    trait: 'with a packed bag',
+    score: (s) => s.tripCount / (5 * yearOf(s)),
+    line: 'Flights, stays and a camera roll to prove it.',
+    roast: 'Your UPI has more boarding passes than your gym has check-ins.',
+  },
+  {
+    id: 'movies',
+    name: 'The Movie Buff',
+    trait: 'with popcorn priorities',
+    score: (s) => share(s.fun, s) / 0.06,
+    line: 'First day, first show, or at least first on the sofa.',
+    roast: 'You have paid for more streaming apps than you have finished shows.',
+  },
+  {
+    id: 'kirana',
+    name: 'The Kirana Kingpin',
+    trait: 'with kirana loyalty',
+    score: (s) => share(s.grocery, s) / 0.15,
+    line: 'The corner store keeps your favourite biscuits aside.',
+    roast: 'Skip one day and the kirana uncle sends a search party.',
+  },
+  {
+    id: 'petrol',
+    name: 'The Petrolhead',
+    trait: 'with a full tank',
+    score: (s) => share(s.fuel, s) / 0.06,
+    line: 'Fuel, FASTag, repeat. The open road is your office.',
+    roast: 'You know the petrol price better than your own blood group.',
   },
 ];
 

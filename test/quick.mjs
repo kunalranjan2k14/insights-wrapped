@@ -122,7 +122,7 @@ test('CSV reader: quotes, escaped quotes, semicolons, blank lines', () => {
 test('Merchant names and categories', () => {
   const cases = [
     ['UPI/DR/412345678901/SRI SAI DARSHINI/ICIC/q1@ybl/UPI', 'Sri Sai Darshini', 'eatout'],
-    ['POS 412345XXXXXX1234 DMART AVENUE', 'DMart', 'shopping'],
+    ['POS 412345XXXXXX1234 DMART AVENUE', 'DMart', 'grocery'],
     ['UPI-RAJESH KUMAR-rajesh.k@okaxis-UTIB0001-123456789012-NA', 'Rajesh Kumar', 'other'],
     ['ATM WDL 12345 BANGALORE', 'ATM cash', 'cash'],
     ['UPI-SWIGGY-swiggy@ybl-YESB0YBLUPI-606012345678-PAYMENT', 'Swiggy', 'food'],
@@ -169,13 +169,13 @@ test('Stats: no payments out means no story', () => {
 });
 
 test('Personality: the strongest match wins, not the first in the list', () => {
-  // His case: 13% of payments after 11 pm just clears the 12% bar, but food
+  // His case: 13% of payments after 11 pm is close to the 15% bar, but food
   // orders are far past theirs, so he is a Delivery Devotee, with the night
-  // owl as his second trait.
+  // owl as his second trait. (Filler payments are big, so not "gully" ones.)
   const txns = Array.from({ length: 100 }, (_, i) => ({
     date: new Date(2026, 0, 1 + (i % 28)),
     time: i < 13 ? '23:30' : '14:00',
-    amount: 300,
+    amount: i < 40 ? 300 : 1500,
     type: 'debit',
     narration:
       i < 40
@@ -451,8 +451,8 @@ test('Stage 4: odd ones, streaks, biggest week on a tiny statement', () => {
 test('Stage 4: 15 personalities, a second trait, and roast or nice copy on every card', async () => {
   const { PERSONAS, DEFAULT_PERSONA } = await import('../src/wraps/upi/stats.js');
   const all = [...PERSONAS, DEFAULT_PERSONA];
-  assert.equal(all.length, 15);
-  assert.equal(new Set(all.map((p) => p.id)).size, 15);
+  assert.equal(all.length, 20); // 15, plus 5 from the personas rework
+  assert.equal(new Set(all.map((p) => p.id)).size, 20);
   assert.ok(all.every((p) => p.line && p.roast));
   assert.ok(PERSONAS.every((p) => /^with /.test(p.trait)));
   const s = computeStats(sampleTransactions(2025));
@@ -797,7 +797,7 @@ test('His real statement: payee names come out clean', () => {
     ['Paid to PVR INOX LIMITED', 'fun'],
     ['Paid to CINEPOLIS INDIA', 'fun'],
     ['Paid to SUBWAY', 'eatout'],
-    ['Paid to AIRBNB', 'travel'],
+    ['Paid to AIRBNB', 'trip'],
     ['Paid to WESTSIDE', 'shopping'],
     ['Paid to TATA PLAY', 'bills'],
     ['Payment to PRIME VIDEO RENTALS', 'fun'],
@@ -844,4 +844,68 @@ test('His real statement: two plans from one company are two subscriptions, a lo
     [99, 365]
   );
   assert.ok(!s.subs.some((x) => /loan/i.test(x.name)), 'no loan in subscriptions');
+});
+
+test('Personas rework: trips, fuel, groceries and health are told apart', () => {
+  const cat = (n) => merchantOf(n).category;
+  assert.equal(cat('Paid to SAMPLE RESORT AND SPA'), 'trip');
+  assert.equal(cat('Paid to SAMPLE GUEST HOUSE'), 'trip');
+  assert.equal(cat('Paid to INTERGLOBE AVIATION'), 'trip');
+  assert.equal(cat('Paid to SAMPLE FLIGHTS VIA MAKEMYTRIP'), 'trip');
+  assert.equal(cat('Paid to SAMPLE SERVICE STATION'), 'fuel');
+  assert.equal(cat('FASTag Recharge'), 'fuel');
+  assert.equal(cat('Paid to SAMPLE KIRANA STORE'), 'grocery');
+  assert.equal(cat('Paid to SAMPLE MEDICALS'), 'health');
+  assert.equal(cat('Paid to UBER INDIA'), 'travel', 'cabs stay everyday travel');
+  assert.equal(cat('Paid to SAMPLE HOTEL'), 'eatout', 'in India a "hotel" is usually a restaurant');
+  assert.equal(merchantOf('Paid to SAMPLE KIRANA STORE').shop, true);
+});
+
+test('Personas rework: each made-up habit gets its own personality', async () => {
+  const { spender, heavy, ORDINARY } = await import('./profiles.mjs');
+  const cases = {
+    steady: () => spender(ORDINARY),
+    midnight: () => spender(ORDINARY, { late: 0.22 }),
+    early: () => spender(ORDINARY, { early: 0.25 }),
+    weekend: () => spender(ORDINARY, { weekend: 0.75 }),
+    delivery: () => heavy('delivery'),
+    quick: () => heavy('quick'),
+    tapri: () => heavy('chai'),
+    commuter: () => heavy('cab'),
+    cafe: () => heavy('coffee', 3),
+    shopper: () => heavy('shopping', 5),
+    eatout: () => heavy('eatout'),
+    treasurer: () => heavy('friends', 6),
+    investor: () => heavy('invest', 2),
+    explorer: () => heavy('shops', 12),
+    gully: () => heavy('gully', 12),
+    jetsetter: () => heavy('trip', 1.5),
+    movies: () => heavy('fun', 3),
+    kirana: () => heavy('grocery', 8),
+    petrol: () => heavy('fuel', 3),
+  };
+  for (const [want, make] of Object.entries(cases)) assert.equal(computeStats(make()).persona.id, want, want);
+});
+
+test('Personas rework: no personality takes over a crowd of different people', async () => {
+  const { spender, ORDINARY } = await import('./profiles.mjs');
+  const kinds = Object.keys(ORDINARY);
+  const counts = {};
+  const N = 300;
+  for (let seed = 1; seed <= N; seed++) {
+    const r = (k) => {
+      const x = Math.sin(seed * 7919 + k * 13.7) * 10000;
+      return x - Math.floor(x);
+    };
+    // Everyone a bit different, with one habit that stands out.
+    const w = Object.fromEntries(Object.entries(ORDINARY).map(([k, v], i) => [k, v * (0.4 + 1.2 * r(i))]));
+    w[kinds[Math.floor(r(99) * kinds.length)]] *= 2 + 3 * r(98);
+    const opts = { seed, late: 0.02 + 0.1 * r(50), early: 0.02 + 0.08 * r(51), weekend: 0.24 + 0.16 * r(52) };
+    const id = computeStats(spender(w, { ...opts, payments: 300 + Math.floor(600 * r(53)) })).persona.id;
+    counts[id] = (counts[id] || 0) + 1;
+  }
+  const { steady = 0, ...rest } = counts;
+  assert.ok(steady <= N * 0.35, `Steady Scanner for at most a third: ${steady}`);
+  for (const [id, n] of Object.entries(rest)) assert.ok(n <= N * 0.15, `${id} for at most 15%: ${n}`);
+  assert.ok(Object.keys(rest).length >= 12, `plenty of variety: ${JSON.stringify(counts)}`);
 });

@@ -34,7 +34,7 @@ Most people are wrong about themselves. Loudly.
 
 **4/** (attach 3 per-card share images from sample data)
 
-15 UPI personalities. The Midnight Spender. The Tapri Loyalist. The Delivery Devotee. The Auto-Hailer.
+20 UPI personalities. The Gully Regular. The Jet-Setter. The Midnight Spender. The Tapri Loyalist. The 10-Minute Maximalist.
 
 Plus 22 badges to unlock, from Chai Century to Subscription Collector. How many did you get?
 
