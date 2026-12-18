@@ -82,6 +82,37 @@ test('UPI app statement: Paid to / Received from, times on the next line', () =>
   assert.equal(merchantOf(txns[0].narration).name, 'Swiggy');
 });
 
+test('Paytm statement: rows dated "18 Dec" take their year from the statement period', () => {
+  // Invented rows in the layout of a Paytm statement: newest first, no year on any row.
+  const lines = [
+    'Test Person',
+    "Paytm Statement for  19 DEC'25 - 18 DEC'26  - Rs.3,397 + Rs.500",
+    'Date &  Transaction Details  Notes & Tags  Your Account  Amount',
+    '05 Feb  Paid to Chai Corner  Tag:  Demo Bank -  - Rs.40',
+    '9:10 PM',
+    'UPI ID: chai@okdemo',
+    '# Food',
+    '02 Jan  Automatic payment of ₹1850 setup for  Note: MandateExec  Demo Bank -  - Rs.925',
+    '7:00 AM',
+    'Page 1 of 2',
+    'For any queries,',
+    '01 Jan  Transferred to Self, Demo Bank  # Self Transfer  Demo Bank -  - Rs.20,000',
+    '6:45 PM',
+    '31 Dec  Received from Asha K  Demo Bank -  + Rs.500',
+    '11:59 PM',
+    '20 Dec  Paid to Zomato  Demo Bank -  - Rs.2,432',
+    '1:05 PM',
+  ];
+  const txns = fromLines(lines);
+  assert.deepEqual(brief(txns), [
+    ['2025-12-20', '13:05', 2432, 'debit'],
+    ['2025-12-31', '23:59', 500, 'credit'],
+    ['2026-01-02', '07:00', 925, 'debit'],
+    ['2026-02-05', '21:10', 40, 'debit'],
+  ]);
+  assert.equal(merchantOf(txns[0].narration).name, 'Zomato');
+});
+
 test('Dates: day first, several formats, impossible dates rejected', () => {
   const d = (s) => (findDate(s) ? ymd(findDate(s).date) : null);
   assert.equal(d('14/03/2026'), '2026-03-14');

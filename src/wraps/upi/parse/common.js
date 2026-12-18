@@ -29,6 +29,11 @@ const DATE_PATTERNS = [
   { re: /\b(\d{4})-(\d{1,2})-(\d{1,2})\b/, f: (m) => [+m[1], +m[2] - 1, +m[3]] },
   // 14/03/2026, 14-03-26, 14.03.2026 (Indian statements are day first)
   { re: /\b(\d{1,2})[/.-](\d{1,2})[/.-](\d{2,4})\b/, f: (m) => [year(m[3]), +m[2] - 1, +m[1]] },
+  // 19 DEC'25 (Paytm's statement period)
+  {
+    re: new RegExp(`\\b(\\d{1,2})[ -]${MON}[ ]?['’](\\d{2})\\b`, 'i'),
+    f: (m) => [year(m[3]), MONTHS[m[2].toLowerCase()], +m[1]],
+  },
   // 14-Mar-2026, 14 Mar 2026, 14 March, 2026
   {
     re: new RegExp(`\\b(\\d{1,2})[ -]${MON}[ ,-]+(\\d{2,4})\\b`, 'i'),
@@ -127,10 +132,101 @@ function cleanNarration(text, removals) {
 
 // ---------- Free-text engine ----------
 
+// Some UPI apps (Paytm) print each row's date as "18 Dec", without a year, and
+// give the year once, in the statement period at the top ("19 DEC'25 - 18 DEC'26").
+const DAY_MONTH = new RegExp(`^(\\d{1,2}) ${MON}\\b`, 'i');
+
+function dayMonth(line) {
+  if (findDate(line)) return null; // it has a year after all
+  const m = line.match(DAY_MONTH);
+  if (!m) return null;
+  const d = +m[1];
+  const mo = MONTHS[m[2].toLowerCase()];
+  return d >= 1 && d <= 31 && mo != null ? { d, mo, match: m[0] } : null;
+}
+
+// The statement period: the first line near the top with two dates, "from - to".
+function statementPeriod(lines) {
+  for (const raw of lines.slice(0, 60)) {
+    const a = findDate(raw);
+    if (!a) continue;
+    const b = findDate(raw.slice(a.index + a.match.length));
+    if (b && b.date > a.date) return { from: a.date, to: b.date };
+  }
+  return null;
+}
+
+// Give year-less dates their year. Within the period when there is one; else
+// newest first from today, a year back each time the months wrap around.
+function yearFor({ d, mo }, period, prev) {
+  if (period) {
+    let y = period.to.getFullYear();
+    if (new Date(y, mo, d) > period.to) y -= 1;
+    return new Date(y, mo, d);
+  }
+  let y = (prev || new Date()).getFullYear();
+  let date = new Date(y, mo, d);
+  if (date > (prev || new Date())) date = new Date(--y, mo, d);
+  return date;
+}
+
+const SELF_TRANSFER = /transferred to self|#\s*self transfer/i;
+
+function fromDayMonthLines(lines) {
+  const period = statementPeriod(lines);
+  const rows = [];
+  let current = null;
+  for (const raw of lines) {
+    const line = raw.replace(/\s+/g, ' ').trim();
+    if (!line) continue;
+    const dm = dayMonth(line);
+    if (dm) {
+      current = { dm, lines: [line.slice(dm.match.length)] };
+      rows.push(current);
+    } else if (current && !SKIP_LINE.test(line) && current.lines.length < 6) current.lines.push(line);
+  }
+  let prev = null;
+  const parsed = [];
+  for (const r of rows) {
+    const date = yearFor(r.dm, period, prev);
+    prev = date;
+    let rest = r.lines.join(' ');
+    const t = findTime(rest);
+    if (t) rest = rest.replace(t.match, ' ');
+    // Money moved between your own accounts is not spending; Paytm's own totals leave it out.
+    if (SELF_TRANSFER.test(rest)) continue;
+    const amounts = findAmounts(rest);
+    if (!amounts.length) continue;
+    // "- Rs.2,361" is money out, "+ Rs.500" money in.
+    const sign = rest.match(/([+-])\s*(?:₹|rs\.?|inr)\s*\d/i);
+    parsed.push({
+      date,
+      time: t ? t.time : null,
+      // The amount column is signed ("- Rs.925"); a note can name other sums ("Automatic payment of ₹1850 setup").
+      amounts: [
+        amounts.find((a) => /[+-]\s*$/.test(rest.slice(Math.max(0, a.index - 3), a.index))) ||
+          amounts.findLast((a) => /₹|rs|inr/i.test(a.match)) ||
+          amounts[0],
+      ],
+      words: sign ? (sign[1] === '+' ? 'credit' : 'debit') : sideFromWords(rest),
+      narration: cleanNarration(
+        rest,
+        amounts.map((a) => a.match)
+      ),
+    });
+  }
+  return resolveSides(parsed);
+}
+
 const SKIP_LINE =
   /opening balance|closing balance|statement (of|period|summary)|page \d+|generated on|account (no|number)|customer id|total (debit|credit)|balance b\/f|brought forward/i;
 
 export function fromLines(lines) {
+  // Rows dated "18 Dec" with no year (Paytm): a reader of their own.
+  const full = lines.filter((l) => startsWithDate(l.trim())).length;
+  const short = lines.filter((l) => dayMonth(l.replace(/\s+/g, ' ').trim())).length;
+  if (short >= 3 && short > full * 2) return fromDayMonthLines(lines);
+
   // Group lines into blocks; a block starts at a line that begins with a date.
   const blocks = [];
   let current = null;
