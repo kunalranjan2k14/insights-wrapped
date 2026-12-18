@@ -1,49 +1,90 @@
-# Insights Wrapped
+# UPI Wrapped
 
-Spotify Wrapped-style stories from your own data, made entirely on your phone. First up: **UPI Wrapped**. Next: chat personas.
+**Your year in UPI, roasted.** Drop in a PhonePe, Google Pay, Paytm or bank statement and get your year as Spotify Wrapped-style stories: your money clock, your chai index, your #1, your streak, and your UPI personality. All of it is made on your phone. Nothing is uploaded.
 
-## UPI Wrapped
+**Try it:** [kunalranjan2k14.github.io/insights-wrapped](https://kunalranjan2k14.github.io/insights-wrapped/). Tap _Try with sample data_ if you don't have a statement handy.
 
-Your year of payments as a set of Spotify Wrapped-style story cards: your #1 place, the Chai Index, delivery orders, late-night payments, your biggest payment and a UPI personality, ending in a share card for X or Instagram Stories.
+![Five screens from UPI Wrapped: the home page, a year-long payment heatmap, a this-or-that game, badges, and the final share card](docs/images/screens.png)
 
-**Your statement never leaves your phone.** The app reads it in the browser and has no server.
+## Why this exists
+
+India makes [more than 20 billion UPI payments a month](https://yourstory.com/2025/09/upi-crosses-20-billion-monthly-payments-for-the-first-time), most of them small: a ₹20 chai, an auto, a kirana run. That is a diary nobody reads. Spotify showed that people love seeing themselves in their own data, and love sharing it even more. Nobody had done it for the most Indian dataset there is, because nobody wants to upload their bank statement to a stranger's server.
+
+So the product is built around one promise: **your statement never leaves your phone.** Everything else follows from it.
+
+Read the full thinking in **[the case study](docs/CASE-STUDY.md)**.
+
+## What you get
+
+- **A story, not a dashboard.** About 19 full-screen cards you tap through, each with one number, one joke and one small game.
+- **Games on every card.** Guess your payment count before it's revealed, scratch to see your biggest month, pick which of two habits wins, race your top places month by month, pour chai cups, catch shooting stars after 11 pm.
+- **A UPI personality.** One of 20, from _The Tapri Loyalist_ to _The Midnight Spender_, plus a second trait. Scoring picks the habit you lean into hardest, not the first rule that matches.
+- **Roast me or Be nice.** Every card has two voices. Roasts tease habits, never money troubles, religion, caste or region.
+- **22 badges**, with bars that scale to the length of your statement.
+- **Sharing built to travel.** Every card has its own share image and WhatsApp message. The final card comes in Story (9:16) and Post (4:5) sizes, with four boxes you choose. _Challenge a friend_ sends a link that compares personalities.
+- **No money on share images, no names.** Shares show counts, places and your personality. A friend's name, a clinic or a loan never appears.
+
+<p align="center"><img src="docs/images/share-card.png" alt="A share card: The Auto-Hailer, with payments, #1 place, longest streak, food orders, a month-by-month chart and badges" width="300"></p>
 
 ## How the privacy promise is enforced
 
-- **No server.** It's a static site. There is nowhere to upload to.
-- **The browser blocks sending.** The page's Content-Security-Policy sets `connect-src 'none'`, so `fetch`, XHR, WebSocket and `sendBeacon` to any address are refused. Images can only load from this site, `blob:`/`data:` (the generated share card) and the GoatCounter page-view pixel, whose URL is fixed in the HTML and carries no statement data.
-- **Works in airplane mode.** A service worker caches the app, and the PDF reader is loaded in the background on first visit. Load the page, switch on airplane mode, then pick the file.
-- **No third-party scripts at runtime.** pdf.js and the fonts are bundled. The .xlsx reader is our own (about 150 lines, using the browser's `DecompressionStream`).
-- **Nothing is stored.** No cookies, no localStorage. Closing the tab or tapping "Start over" drops the data.
-- **The share card shows no money amounts.** Only counts, your #1 place and your personality.
+A promise in a privacy policy is a sentence. Here it is enforced by the browser, and tested.
 
-## Supported files
+| Layer                      | What it does                                                                                                                                                       |
+| -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| **No server**              | It's a static site. There is nowhere to upload to.                                                                                                                 |
+| **The browser blocks it**  | The Content-Security-Policy sets `connect-src 'none'`: `fetch`, XHR, WebSocket and beacons to any address are refused, even if a bug or a library tried.           |
+| **Works in airplane mode** | A service worker caches the app. The home page invites you to switch on airplane mode before choosing your file.                                                   |
+| **No third-party code**    | pdf.js and the fonts are bundled. The Excel reader is our own, about 150 lines on the browser's `DecompressionStream`.                                             |
+| **Nothing stored**         | No cookies, no localStorage. Closing the tab drops the data.                                                                                                       |
+| **Tested on every change** | The browser tests try to leak data by `fetch`, beacon and image, check that every attempt is blocked, and check that no request leaves the site during a full run. |
 
-| Format                     | Notes                                                                                                        |
-| -------------------------- | ------------------------------------------------------------------------------------------------------------ |
-| PDF                        | Text PDFs from banks and UPI apps, including password-protected ones. Scanned (image) PDFs aren't supported. |
-| Excel (.xlsx)              | First sheet. Dates stored as Excel dates or text.                                                            |
-| CSV / TSV                  | Any header naming a date column and debit/credit or amount columns.                                          |
-| ".xls" that is really HTML | Many banks' Excel downloads are HTML tables; these work. Real old binary .xls doesn't.                       |
+The only outside request is a page-view counter (GoatCounter) whose address is fixed in the HTML and carries no statement data.
 
-Several files can be picked at once (for example 12 monthly statements). Exact duplicates are removed.
+## How it works
 
-The parser is generic rather than tuned per bank: it finds the header row for tables, and for PDFs it groups text into rows that start with a date, then uses the running balance (when present) to tell debits from credits.
+```mermaid
+flowchart LR
+  F["Statement<br/>PDF · Excel · CSV"] --> P["Parse<br/>tables or free text"]
+  P --> T["Transactions<br/>date · time · amount · narration"]
+  T --> M["Merchants<br/>brands, shops, people"]
+  M --> S["Stats<br/>streaks, clock, top places,<br/>badges, personality"]
+  S --> C["Cards<br/>copy, games, charts"]
+  C --> Y["Story player"]
+  Y --> I["Share images<br/>drawn on canvas"]
+```
 
-## Develop
+- **Parsing is generic, not tuned per bank.** Tables are read by finding the header row. PDFs are rebuilt into lines, grouped into rows that start with a date, and debits are told from credits by the running balance where one exists. Password-protected PDFs work.
+- **Merchant names are cleaned and classified** (about 75 known brands, then words that mark a shop), and each payee is marked as a shop or a person, and as safe to share or not.
+- **Personalities are scored**, each against a bar scaled to the statement's length. The strongest wins, and the runner-up becomes a second trait.
+- **The story player is shared code**, so the next Wrapped (chat personas are next) reuses it.
+
+Details, trade-offs and the testing strategy: **[architecture](docs/ARCHITECTURE.md)**.
+
+## Design
+
+"Bazaar pop": the look of an Indian street poster. Haldi yellow, rani pink, auto-rickshaw green, thick ink outlines, hard sticker shadows, halftone dots, Anton poster type. It is loud on purpose: a share has a second to stop a thumb. Sound and vibration are tuned for every interaction, and everything respects reduced motion.
+
+See **[the design language](docs/DESIGN.md)**.
+
+## Quality
+
+- **53 unit tests** that check results: parsing of four statement layouts, merchant classification, stats, scoring, and share-card privacy rules.
+- **223 browser checks** (Playwright) on every change: totals for every file layout, the wrong-password flow, privacy leaks, offline use, sharing, keyboard use, the smallest iPhone, landscape, and reduced motion.
+- **Checked against a real statement** (nine months of PhonePe) using a separate reader: payments, totals, streaks, busiest day, late-night share, top payees all match. No real data is in this repository.
+- **Small:** 47 KB of app code (gzipped). The 500 KB PDF reader loads only when needed.
+
+## Run it
 
 ```bash
 npm install
 npm run dev            # local dev server
 npm run check          # formatting + unit tests + build: run before every push
-npm run format         # fix formatting
-npm run build          # GitHub Pages build -> dist/
+npm run build          # the site -> dist/
 npm run build:single   # one self-contained HTML file -> dist-single/ (for previews)
 ```
 
-Working on it with someone? See [CONTRIBUTING.md](CONTRIBUTING.md) for the branch and pull-request flow and where each part of the code lives.
-
-End-to-end checks (Python; `pip install -r test/requirements.txt` and `python -m playwright install chromium` once):
+Browser tests (Python; `pip install -r test/requirements.txt` and `python -m playwright install chromium` once):
 
 ```bash
 python3 test/make_fixtures.py test/fixtures   # fake statements in 4 layouts
@@ -52,17 +93,18 @@ python3 test/e2e.py http://localhost:4173/ test/fixtures shots/
 python3 test/offline.py http://localhost:4173/ test/fixtures/bank-c.pdf
 ```
 
-The e2e test checks the totals for every layout, the wrong-password flow, that fetch/beacon/image leaks are blocked, that no request leaves the site during use, and screenshots every card. The offline test reads a PDF in airplane mode, before and after a reload.
+**Supported files:** text PDFs (including password-protected), Excel `.xlsx`, CSV/TSV, and the HTML-in-disguise `.xls` many banks export. Several files can be picked at once; duplicates are removed. Scanned PDFs and old binary `.xls` are not supported.
 
-## Deploy
+Every pull request runs the checks and the browser tests; every merge to `main` deploys to GitHub Pages. Working on it? See [CONTRIBUTING.md](CONTRIBUTING.md).
 
-- `.github/workflows/ci.yml` runs on every pull request: formatting, unit tests, both builds, then the end-to-end, privacy and offline tests in Chromium, with card screenshots attached.
-- `.github/workflows/deploy.yml` publishes to GitHub Pages on every push to `main`. In the repo settings, set **Pages → Source** to **GitHub Actions**. The site is then at `https://kunalranjan2k14.github.io/insights-wrapped/`.
+## Roadmap
 
-## Known limits
+- **Chat personas:** the same idea for WhatsApp group chats (who replies fastest, who goes quiet), read from an export on the phone.
+- **Opt-in persona leaderboards:** see how your personality ranks across India, without sending a statement.
+- More bank layouts, and regional versions of the copy.
 
-- Bank layouts vary. Test with your own statement (it's safe: nothing is uploaded) and open an issue with the layout (not the data) if it fails.
-- A narration that a PDF wraps mid-word can split a merchant name.
-- Bank statements without times skip the late-night card.
+## Credits
+
+Made by [Kunal Ranjan](https://kunalranjan2k14.github.io/), with the redesign, games and sharing by [Archisman Dinda](https://archismandinda.github.io/). Built with the help of Claude Code.
 
 Not affiliated with NPCI, any bank or any payments app.

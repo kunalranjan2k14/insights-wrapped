@@ -1,5 +1,7 @@
 # Working on Insights Wrapped together
 
+New here? Read the [case study](docs/CASE-STUDY.md), [architecture](docs/ARCHITECTURE.md) and [design language](docs/DESIGN.md) first.
+
 ## The one rule
 
 Everything runs on the user's phone. The page's security policy blocks all network requests (`connect-src 'none'`), and it must stay that way. No `fetch`, no analytics scripts, no CDNs, no APIs. If a change needs the network, discuss it in an issue first.
@@ -39,9 +41,10 @@ src/
   core/              shared by every Wrapped: change with care, both of you use it
     story.js         the story player (cards, taps, swipes, progress bars, share)
     ui.js            text reveals, loading orb, toasts, icons
+    fx.js fx.css     motion, sound and vibration
     canvas.js        drawing helpers for share images
     format.js        numbers, rupees, dates, HTML escaping
-    style.css fx.css base styles and motion
+    style.css        the Bazaar pop look (fonts.css: bundled fonts)
     site.js          site and repo URLs
   wraps/
     upi/             UPI Wrapped: statement parsers, stats, cards, share image
