@@ -4,7 +4,15 @@ import { feel } from '../../core/fx.js';
 import { parseStatement, PasswordNeeded, UnsupportedFile } from './parse/index.js';
 import { computeStats, PERSONAS, DEFAULT_PERSONA } from './stats.js';
 import { buildCards, teaserLines } from './cards.js';
-import { drawShareCard, drawStatCard, cardMessage, finalMessage } from './share.js';
+import {
+  drawShareCard,
+  drawStatCard,
+  cardMessage,
+  finalMessage,
+  xMessage,
+  challengeMessage,
+  friendFromHash,
+} from './share.js';
 import { sampleTransactions } from './sample.js';
 import { num, rupees, escapeHtml as e, wrappedYear } from '../../core/format.js';
 import {
@@ -85,6 +93,13 @@ const GUIDES = {
   ],
 };
 
+// Someone sent a challenge link: say who they got, and dare this person.
+function challengeBanner() {
+  const friend = friendFromHash(location.hash);
+  if (!friend) return '';
+  return `<p class="challenge-banner" role="note"><b>Your friend got ${e(friend.name)}.</b> Think you can beat that? Find yours below.</p>`;
+}
+
 export function mount(error) {
   clearScreenTimers();
   const year = wrappedYear();
@@ -93,6 +108,7 @@ export function mount(error) {
     <main class="home">
       ${BUNTING}
       <div class="top"><span class="sticker">UPI Wrapped</span><span class="sticker">${year} edition</span></div>
+      ${challengeBanner()}
       <h1 class="hero-title"><span class="t">Your ${year} in UPI,</span> <span class="year">roasted.</span></h1>
       <p class="hero-sub">Every chai, every 2 am Swiggy, every "I'll pay you back". Turned into stories your friends will screenshot.</p>
 
@@ -467,7 +483,7 @@ function start(txns, isSample, problems = []) {
     mount('No payments found in that file.');
     return;
   }
-  const cards = buildCards(stats, { guess, isSample, mode });
+  const cards = buildCards(stats, { guess, isSample, mode, friend: friendFromHash(location.hash) });
   if (isSample) cards[0].html = cards[0].html.replace('<p class="kicker">', '<p class="kicker">Sample data · ');
   if (problems.length) showToast(`Skipped ${problems.length} file${problems.length > 1 ? 's' : ''} we couldn't read`);
 
@@ -493,11 +509,13 @@ function play(stats, cards) {
     cards,
     label: 'Your UPI Wrapped story',
     formatters: { rupees },
-    makeShareImage: () => drawShareCard(stats, mode),
+    makeShareImage: (look) => drawShareCard(stats, mode, look),
     makeCardImage: (spec) => drawStatCard(spec, stats.to.getFullYear()),
     cardShareText: (spec) => cardMessage(spec),
     shareFileName: `upi-wrapped-${stats.to.getFullYear()}.png`,
     shareText: finalMessage(stats, mode),
+    xText: xMessage(stats, mode),
+    challengeText: challengeMessage(stats),
     onExit: () => mount(),
   });
 }

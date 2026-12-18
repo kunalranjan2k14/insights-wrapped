@@ -5,10 +5,12 @@
 //   cards,            // [{ id, bg, fg, accent, aurora: [c1,c2,c3], html, share?, fx? }]
 //   label,            // accessible name, e.g. "Your UPI Wrapped story"
 //   formatters,       // { name: (n) => string } for data-format="name" count-ups
-//   makeShareImage,   // async () => Blob (PNG)
+//   makeShareImage,   // async ({ format: 'story'|'post', tiles }) => Blob (PNG)
 //   makeCardImage,    // async (card.share) => Blob (PNG), for cards that have `share`
 //   shareFileName,    // "upi-wrapped-2026.png"
 //   shareText,        // text that goes with the image when shared
+//   xText,            // shorter text for "Post on X" (data-act="post-x")
+//   challengeText,    // text with a challenge link (data-act="challenge")
 //   onExit,           // called on close / "Start over"
 // })
 //
@@ -17,7 +19,7 @@
 // and a link with data-whatsapp (pointed at WhatsApp with shareText).
 // A card with `share` gets its own "Share this" button; fx: 'rain' drops money.
 // Games: anything inside [data-interactive] takes taps and swipes for itself, and
-// a card's mount(el, { countUp }) runs the first time it's shown. A count-up on
+// a card's mount(el, { countUp, restyleShare }) runs the first time it's shown. A count-up on
 // an element with class "held" waits until the card calls countUp().
 
 import { num } from './format.js';
@@ -46,7 +48,15 @@ export function playStory(opts) {
       </div>
     </div>`;
 
-  story = { opts, index: -1, count: cards.length, shareBlob: null, shareUrl: null };
+  story = {
+    opts,
+    index: -1,
+    count: cards.length,
+    look: { format: 'story', tiles: null },
+    shareBlob: null,
+    shareUrl: null,
+    postBlob: null,
+  };
   const stage = app.querySelector('.stage');
 
   // Tap: left third goes back, the rest goes forward. Swipe works too.
@@ -113,13 +123,25 @@ export function playStory(opts) {
   stage.addEventListener('click', (ev) => {
     const act = ev.target.closest('[data-act]')?.dataset.act;
     if (act)
-      feel({ restart: 'rewind', zoom: 'open', share: 'send', 'share-card': 'send', save: 'shutter' }[act] || 'pop');
+      feel(
+        {
+          restart: 'rewind',
+          zoom: 'open',
+          share: 'send',
+          'share-card': 'send',
+          save: 'shutter',
+          'post-x': 'send',
+          challenge: 'send',
+        }[act] || 'pop'
+      );
     if (ev.target.closest('[data-whatsapp], .card-wa')) feel('send');
     if (act === 'share') share();
     if (act === 'share-card') shareCard(story.index);
     if (act === 'save') save();
     if (act === 'restart') exit();
     if (act === 'zoom') zoom();
+    if (act === 'post-x') postOnX();
+    if (act === 'challenge') challenge();
   });
 
   // WhatsApp's link can carry text and the site link (not the image: that
@@ -170,7 +192,7 @@ function go(i) {
   const c = story.opts.cards[i];
   if (c.mount && !cards[i].dataset.mounted) {
     cards[i].dataset.mounted = '1';
-    c.mount(cards[i], { countUp: () => countUp(cards[i], true) });
+    c.mount(cards[i], { countUp: () => countUp(cards[i], true), restyleShare });
   }
   countUp(cards[i]);
   celebrate(i, first ? 'start' : back ? 'back' : 'next');
@@ -202,7 +224,8 @@ function celebrate(i, how) {
 function choreograph(card) {
   let t = 0.15;
   for (const el of card.querySelectorAll(
-    ':scope > :not(.aurora):not(.grain):not(.deco):not(.spacer):not(.card-shares)'
+    // (hidden parts, like a closed sheet, show up on their own later)
+    ':scope > :not(.aurora):not(.grain):not(.deco):not(.spacer):not(.card-shares):not([hidden])'
   )) {
     if (el.matches('.big[data-count], .cups, .rank, .bars-list, .share-frame, .share-actions')) {
       replay(el, 'blur-in', t);
@@ -241,14 +264,62 @@ function countUp(card, release) {
   requestAnimationFrame(tick);
 }
 
+// Draws the card in the size and boxes picked, plus a Post-size copy for X
+// (which crops tall images), so every share button works straight away.
 async function prepareShareImage() {
   const s = story;
-  const blob = await s.opts.makeShareImage();
-  if (story !== s || !blob) return;
+  const look = { ...s.look };
+  const [blob, post] = await Promise.all([
+    s.opts.makeShareImage(look),
+    look.format === 'post' ? null : s.opts.makeShareImage({ ...look, format: 'post' }),
+  ]);
+  if (story !== s || !blob || look.format !== s.look.format || look.tiles !== s.look.tiles) return;
+  if (s.shareUrl) URL.revokeObjectURL(s.shareUrl);
   s.shareBlob = blob;
+  s.postBlob = post || blob;
   s.shareUrl = URL.createObjectURL(blob);
   const img = app.querySelector('.share-preview');
-  if (img) img.src = s.shareUrl;
+  if (img) {
+    img.src = s.shareUrl;
+    img.closest('.share-frame')?.setAttribute('data-format', look.format);
+  }
+}
+
+// Change the final card's size ('story' | 'post') or its boxes, then redraw.
+function restyleShare(changes) {
+  if (!story) return;
+  story.look = { ...story.look, ...changes };
+  prepareShareImage();
+}
+
+function fileName() {
+  const name = story.opts.shareFileName;
+  return story.look.format === 'post' ? name.replace('.png', '-post.png') : name;
+}
+
+// X can't take an image through a link, so: save the Post-size image, then
+// open X with the text ready to post. They attach the image there.
+function postOnX() {
+  if (!story?.postBlob) return;
+  download(story.postBlob, story.opts.shareFileName.replace('.png', '-post.png'));
+  const text = story.opts.xText || story.opts.shareText;
+  window.open(`https://x.com/intent/post?text=${encodeURIComponent(text)}`, '_blank', 'noopener');
+  showToast('Image saved. Attach it to your post on X');
+}
+
+// Send a friend a link to beat your personality. Text only, no image.
+async function challenge() {
+  const text = story?.opts.challengeText;
+  if (!text) return;
+  if (navigator.share) {
+    try {
+      await navigator.share({ text });
+      return;
+    } catch (err) {
+      if (err && err.name === 'AbortError') return;
+    }
+  }
+  window.open(`https://wa.me/?text=${encodeURIComponent(text)}`, '_blank', 'noopener');
 }
 
 // The share card full screen, readable, until tapped again.
@@ -273,7 +344,7 @@ function zoom() {
 
 async function share() {
   if (!story?.shareBlob) return;
-  await shareBlob(story.shareBlob, story.opts.shareFileName);
+  await shareBlob(story.shareBlob, fileName());
 }
 
 // "Share this" on a single card: draw that card's image, then share or save it.
@@ -304,7 +375,7 @@ async function shareBlob(blob, fileName, text = story.opts.shareText) {
 
 function save() {
   if (!story?.shareBlob) return;
-  download(story.shareBlob, story.opts.shareFileName);
+  download(story.shareBlob, fileName());
 }
 
 function download(blob, fileName) {

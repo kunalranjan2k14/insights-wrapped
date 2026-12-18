@@ -2,6 +2,7 @@ import { num } from '../../core/format.js';
 import { SITE_URL } from '../../core/site.js';
 import { roundRect, wrap, fitText } from '../../core/canvas.js';
 import { iconImage } from './icons.js';
+import { PERSONAS, DEFAULT_PERSONA } from './stats.js';
 
 const W = 1080;
 const H = 1920;
@@ -67,28 +68,41 @@ function drawSticker(g, text, x, y, fill, color, angle) {
 // The persona card, top to bottom. Name and roast vary in length; tiles,
 // chart, badges and footer have fixed slots above the bottom, so nothing
 // ever overlaps however long the text runs.
-export const FOOTER = H - 150; // "Make yours" block starts here
+export const FOOTER = H - 150; // "Make yours" block starts here (story size)
 export const TILE_H = 190;
 export const TILE_GAP = 26;
 const CHART_H = 250; // label, bars, month letters
 const BADGES_H = 160; // label, then icons
-export function shareLayout(nameLines, roastLines) {
-  const nameTop = 300;
-  const nameEnd = nameTop + nameLines * 124;
-  const trait = nameEnd + 54;
-  const bubbleTop = trait + 34;
-  const bubbleEnd = bubbleTop + 50 + roastLines * 48;
-  const tilesTop = bubbleEnd + 44;
+
+// The two sizes: Story (9:16, for Stories and Status) and Post (4:5, for
+// X and Instagram feeds, which crop tall images). Post drops the month chart
+// and uses slightly smaller type so everything still fits.
+export const FORMATS = {
+  story: { h: 1920, chart: true, nameTop: 300, nameSize: 132, nameLH: 124, roastSize: 40, roastLH: 48 },
+  post: { h: 1350, chart: false, nameTop: 150, nameSize: 100, nameLH: 96, roastSize: 33, roastLH: 40 },
+};
+
+export function shareLayout(nameLines, roastLines, format = 'story') {
+  const F = FORMATS[format];
+  const footer = F.h - 150;
+  const nameTop = F.nameTop;
+  const nameEnd = nameTop + nameLines * F.nameLH;
+  const trait = nameEnd + 50;
+  const bubbleTop = trait + 32;
+  const bubbleEnd = bubbleTop + 50 + roastLines * F.roastLH;
+  const tilesTop = bubbleEnd + 40;
   // Tiles are TILE_H tall, a little shorter when a long name and roast need
   // the room, so the gaps below never get tight.
-  const spare = FOOTER - tilesTop - TILE_GAP - CHART_H - BADGES_H - 3 * 36;
+  const blocks = (F.chart ? CHART_H : 0) + BADGES_H;
+  const gaps = F.chart ? 3 : 2;
+  const spare = footer - tilesTop - TILE_GAP - blocks - gaps * 32;
   const th = Math.min(TILE_H, Math.floor(spare / 2));
   const tilesEnd = tilesTop + 2 * th + TILE_GAP;
-  // The chart and badges share out the room left, evenly spaced.
-  const gap = (FOOTER - tilesEnd - CHART_H - BADGES_H) / 3;
-  const chart = tilesEnd + gap + 32;
-  const badges = chart - 32 + CHART_H + gap + 32;
-  return { nameTop, trait, bubbleTop, bubbleEnd, tilesTop, tilesEnd, th, chart, badges, gap };
+  // The chart (Story only) and badges share out the room left, evenly spaced.
+  const gap = (footer - tilesEnd - blocks) / gaps;
+  const chart = F.chart ? tilesEnd + gap + 32 : null;
+  const badges = (F.chart ? chart - 32 + CHART_H : tilesEnd) + gap + 32;
+  return { h: F.h, footer, nameTop, trait, bubbleTop, bubbleEnd, tilesTop, tilesEnd, th, chart, badges, gap };
 }
 
 // Split text into lines that fit maxW in the current font.
@@ -107,8 +121,7 @@ function lines(g, text, maxW) {
 }
 
 // "Make yours" and the link, small, along the bottom.
-function paintFooterSmall(g, pad, color = INK) {
-  const fy = FOOTER;
+function paintFooterSmall(g, pad, color = INK, fy = FOOTER) {
   g.fillStyle = color;
   g.font = `400 46px ${DISPLAY}`;
   g.fillText('MAKE YOURS →', pad, fy + 44);
@@ -218,22 +231,49 @@ export function monthlyCounts(s) {
 }
 
 // The four stat tiles: always four, no money, no people's names.
-export function shareTiles(s) {
-  const tiles = [['Payments', num(s.payments)]];
+// Every box that can go on the card (only ones this statement has). Counts
+// and places only: never money, never people's names.
+const hour = (h) => `${h % 12 || 12} ${h < 12 ? 'am' : 'pm'}`;
+export function shareTileOptions(s) {
   const place = shareablePlace(s);
-  tiles.push(place ? ['My #1', place.name] : ['Places paid', num(s.uniqueMerchants)]);
-  tiles.push(['Longest streak', `${num(s.streak.longest)} days`]);
-  if (s.food.count >= 3) tiles.push(['Food orders', num(s.food.count)]);
-  else if (s.chai.count >= 5) tiles.push(['Chai index', num(s.chai.count)]);
-  else if (s.hasTimes && s.late.count >= 3) tiles.push(['After 11 pm', num(s.late.count)]);
-  else if (!tiles.some(([l]) => l === 'Places paid')) tiles.push(['Places paid', num(s.uniqueMerchants)]);
-  else tiles.push(['Badges', `${s.badges.length}/${s.badgeList.length}`]);
-  return tiles;
+  const all = [
+    ['payments', 'Payments', num(s.payments), true],
+    ['top', 'My #1', place?.name, !!place],
+    ['places', 'Places paid', num(s.uniqueMerchants), true],
+    ['streak', 'Longest streak', `${num(s.streak.longest)} days`, s.streak.longest > 1],
+    ['food', 'Food orders', num(s.food.count), s.food.count > 0],
+    ['chai', 'Chai index', num(s.chai.count), s.chai.count > 0],
+    ['late', 'After 11 pm', num(s.late.count), s.hasTimes && s.late.count > 0],
+    ['peak', 'Peak hour', s.peakHour == null ? '' : hour(s.peakHour), s.peakHour != null],
+    ['busiest', 'Busiest day', `${num(s.busiestDay?.count || 0)} payments`, (s.busiestDay?.count || 0) > 1],
+    ['subs', 'On repeat', num(s.subs.length), s.subs.length > 0],
+    ['badges', 'Badges', `${s.badges.length}/${s.badgeList.length}`, true],
+  ];
+  return all.filter((t) => t[3]).map(([id, label, value]) => ({ id, label, value }));
+}
+
+// The four boxes on the card: the ones picked, or a good default.
+export function defaultTileIds(s) {
+  const has = new Set(shareTileOptions(s).map((t) => t.id));
+  const want = ['payments', has.has('top') ? 'top' : 'places', 'streak'];
+  const fourth = ['food', 'chai', 'late', 'places', 'badges'].find((id) => has.has(id) && !want.includes(id));
+  return [...want.filter((id) => has.has(id)), fourth, 'badges', 'busiest', 'peak']
+    .filter((id, k, a) => id && has.has(id) && a.indexOf(id) === k)
+    .slice(0, 4);
+}
+
+export function shareTiles(s, ids = defaultTileIds(s)) {
+  const opts = new Map(shareTileOptions(s).map((t) => [t.id, t]));
+  const picked = ids.filter((id) => opts.has(id));
+  for (const id of defaultTileIds(s)) if (picked.length < 4 && !picked.includes(id)) picked.push(id);
+  return picked.slice(0, 4).map((id) => [opts.get(id).label, opts.get(id).value]);
 }
 
 const MONTHS = 'JFMAMJJASOND';
 
-export async function drawShareCard(s, mode = 'roast') {
+export async function drawShareCard(s, mode = 'roast', { format = 'story', tiles = null } = {}) {
+  const F = FORMATS[format];
+  const H = F.h;
   await loadFonts();
   const icons = await Promise.all(s.badges.slice(0, 7).map((b) => iconImage(b.id)));
 
@@ -246,23 +286,25 @@ export async function drawShareCard(s, mode = 'roast') {
   const pad = 72;
   const year = s.to.getFullYear();
   g.textBaseline = 'alphabetic';
-  drawSticker(g, `UPI WRAPPED ${year}`, pad, 64, PAPER, INK, -0.03);
-  drawSticker(g, 'MY UPI PERSONALITY', pad, 172, INK, '#ffd23f', 0.02);
+  drawSticker(g, `UPI WRAPPED ${year}`, pad, 56, PAPER, INK, -0.03);
+  // Story stacks the two stickers; Post puts them side by side to save room.
+  if (format === 'post') drawSticker(g, 'MY UPI PERSONALITY', pad + 420, 56, INK, '#ffd23f', 0.02);
+  else drawSticker(g, 'MY UPI PERSONALITY', pad, 172, INK, '#ffd23f', 0.02);
 
   // Measure first, then place.
-  g.font = `400 132px ${DISPLAY}`;
+  g.font = `400 ${F.nameSize}px ${DISPLAY}`;
   const name = lines(g, s.persona.name.toUpperCase(), W - pad * 2 - 20).slice(0, 2);
-  g.font = `600 40px ${BODY}`;
+  g.font = `600 ${F.roastSize}px ${BODY}`;
   const roast = lines(g, mode === 'roast' ? s.persona.roast : s.persona.line, W - pad * 2 - 80).slice(0, 3);
-  const L = shareLayout(name.length, roast.length);
+  const L = shareLayout(name.length, roast.length, format);
 
   // Name: poster letters with a hard pink shadow
   name.forEach((l, k) => {
-    const y = L.nameTop + 112 + k * 124;
+    const y = L.nameTop + F.nameLH * 0.9 + k * F.nameLH;
     g.fillStyle = '#ff3d7f';
-    fitText(g, l, pad + 10, y + 10, W - pad * 2 - 20, 132, '400', DISPLAY);
+    fitText(g, l, pad + 10, y + 10, W - pad * 2 - 20, F.nameSize, '400', DISPLAY);
     g.fillStyle = INK;
-    fitText(g, l, pad, y, W - pad * 2 - 20, 132, '400', DISPLAY);
+    fitText(g, l, pad, y, W - pad * 2 - 20, F.nameSize, '400', DISPLAY);
   });
   if (s.trait) {
     g.fillStyle = '#ff3d7f';
@@ -287,12 +329,12 @@ export async function drawShareCard(s, mode = 'roast') {
   g.fillStyle = PAPER;
   g.fillRect(pad + 74, L.bubbleTop - 1, 42, 8);
   g.fillStyle = INK;
-  g.font = `600 40px ${BODY}`;
-  roast.forEach((l, k) => g.fillText(l, pad + 40, L.bubbleTop + 64 + k * 48));
+  g.font = `600 ${F.roastSize}px ${BODY}`;
+  roast.forEach((l, k) => g.fillText(l, pad + 40, L.bubbleTop + 64 + k * F.roastLH));
 
   // Four stat tiles
   const tw = (W - pad * 2 - TILE_GAP) / 2;
-  shareTiles(s).forEach(([label, value], i) => {
+  shareTiles(s, tiles || undefined).forEach(([label, value], i) => {
     const x = pad + (i % 2) * (tw + TILE_GAP);
     const ty = L.tilesTop + Math.floor(i / 2) * (L.th + TILE_GAP);
     roundRect(g, x + 8, ty + 8, tw, L.th, 28, INK);
@@ -307,12 +349,12 @@ export async function drawShareCard(s, mode = 'roast') {
     fitText(g, value.toUpperCase(), x + 28, ty + L.th - 46, tw - 56, 88, '400', DISPLAY);
   });
 
-  // My year: payments per month, the busiest month in pink
-  const months = monthlyCounts(s);
+  // My year: payments per month, the busiest month in pink (Story only)
+  const months = L.chart ? monthlyCounts(s) : [];
   const top = L.chart;
   g.fillStyle = INK;
   g.font = `800 32px ${BODY}`;
-  g.fillText('MY YEAR, MONTH BY MONTH', pad, top);
+  if (L.chart) g.fillText('MY YEAR, MONTH BY MONTH', pad, top);
   const max = Math.max(1, ...months.map((m) => m.count));
   const slot = (W - pad * 2) / Math.max(months.length, 6);
   const barW = Math.min(64, slot - 16);
@@ -359,7 +401,7 @@ export async function drawShareCard(s, mode = 'roast') {
     if (img) g.drawImage(img, cx - 36, cy - 36, 72, 72);
   });
 
-  paintFooterSmall(g, pad);
+  paintFooterSmall(g, pad, INK, L.footer);
 
   return new Promise((resolve) => c.toBlob((b) => resolve(b), 'image/png'));
 }
@@ -371,11 +413,42 @@ export function cardMessage(spec) {
   return `${spec.text}${verdict}\n\nWhat's yours? → https://${SITE_URL} #UPIWrapped`;
 }
 
+// In quote marks, unless the line already starts with one ("5 mins away"...).
+const quoted = (t) => (/^["“]/.test(t) ? t : `"${t}"`);
+
 // What goes out with the final card: the personality and its roast.
 export function finalMessage(stats, mode = 'roast') {
   const p = stats.persona;
   const trait = stats.trait ? `, ${stats.trait}` : '';
   const said = mode === 'roast' ? p.roast : p.line;
   const badges = stats.badges.length ? `\n${stats.badges.length} of ${stats.badgeList.length} badges unlocked.` : '';
-  return `UPI Wrapped says I'm ${p.name}${trait}.\n"${said}"${badges}\n\nWhat's your UPI personality? → https://${SITE_URL} #UPIWrapped`;
+  return `UPI Wrapped says I'm ${p.name}${trait}.\n${quoted(said)}${badges}\n\nWhat's your UPI personality? → https://${SITE_URL} #UPIWrapped`;
+}
+
+// For X, which allows 280 characters (a link counts as 23): the personality
+// and the roast, shortened if needed.
+export function xMessage(stats, mode = 'roast') {
+  const p = stats.persona;
+  const said = mode === 'roast' ? p.roast : p.line;
+  const head = `UPI Wrapped says I'm ${p.name}.`;
+  const tail = `What's yours? https://${SITE_URL} #UPIWrapped`;
+  const room = 280 - head.length - (tail.length - `https://${SITE_URL}`.length + 23) - 6;
+  const quote = said.length <= room ? said : `${said.slice(0, room - 1).replace(/\s+\S*$/, '')}…`;
+  return `${head}\n${quoted(quote)}\n\n${tail}`;
+}
+
+// "Challenge a friend": a link that carries only the personality's id, after
+// the # so it never reaches a server. The friend's home screen reads it.
+export function challengeLink(stats) {
+  return `https://${SITE_URL}/#vs=${stats.persona.id}`;
+}
+
+export function challengeMessage(stats) {
+  return `I got ${stats.persona.name} on UPI Wrapped. Bet you can't guess yours. Find out: ${challengeLink(stats)}`;
+}
+
+// The friend's personality from a challenge link's #vs=…, or null.
+export function friendFromHash(hash) {
+  const id = /(?:^#|&)vs=([a-z]+)/.exec(hash || '')?.[1];
+  return [...PERSONAS, DEFAULT_PERSONA].find((p) => p.id === id) || null;
 }

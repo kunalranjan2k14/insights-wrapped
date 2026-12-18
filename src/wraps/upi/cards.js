@@ -1,6 +1,8 @@
 import { icon } from './icons.js';
 import { num, rupees, rupeesFull, day, month, dayYear, escapeHtml as e, plural } from '../../core/format.js';
 import { PERSONAS, DEFAULT_PERSONA } from './stats.js';
+import { shareTileOptions, defaultTileIds } from './share.js';
+import { feel } from '../../core/fx.js';
 import {
   guessHtml,
   mountGuess,
@@ -40,8 +42,11 @@ import {
 
 const WHATSAPP = `<svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5a9.5 9.5 0 0 0-8.2 14.3L2.5 21.5l4.8-1.3A9.5 9.5 0 1 0 12 2.5Z" fill="#fff" stroke="#1a1033" stroke-width="1.6"/><path d="M8.6 7.6c.3-.6.6-.6.9-.6h.6c.2 0 .4 0 .6.5l.8 1.9c.1.3 0 .5-.1.7l-.6.7c-.1.2-.2.4 0 .6.6 1 1.6 2 2.7 2.6.2.1.4.1.6-.1l.7-.8c.2-.2.4-.3.7-.2l1.8.9c.3.1.4.3.4.5 0 .6-.3 1.4-1 1.8-.7.4-1.6.5-3.2-.1a10.6 10.6 0 0 1-5.2-5c-.6-1.4-.3-2.6.1-3.1Z" fill="#1a1033"/></svg>`;
 
+const X_ICON = `<svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3h5.2l4.3 5.9L17.6 3h2.9l-6.7 7.7L21.3 21h-5.2l-4.7-6.4L5.7 21H2.8l7.3-8.4Z" fill="currentColor"/></svg>`;
+const SAVE_ICON = `<svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5v11M7 10l5 5 5-5M4.5 19.5h15" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+
 // Each card: { id, bg, fg, accent, html, count? } - count is an animated number { selector, to, format }
-export function buildCards(s, { guess, isSample, mode = 'roast' } = {}) {
+export function buildCards(s, { guess, isSample, mode = 'roast', friend = null } = {}) {
   const cards = [];
   // The same sentence in the two tones picked on the home screen.
   const T = (nice, roast) => (mode === 'roast' ? roast : nice);
@@ -655,7 +660,7 @@ export function buildCards(s, { guess, isSample, mode = 'roast' } = {}) {
       <p class="kicker">Your UPI personality</p>
       <p class="big name sweep persona-name" data-final="${e(s.persona.name)}">${e(s.persona.name)}</p>
       <button class="btn btn-small reel-stop" data-interactive>${icon('stop', 20)} Tap to stop the reel</button>
-      <p class="lead">${s.trait ? `<b class="trait">…${e(s.trait)}.</b> ` : ''}${e(mode === 'roast' ? s.persona.roast : s.persona.line)}</p>${guessLine(guess, s.persona, isSample)}
+      <p class="lead">${s.trait ? `<b class="trait">…${e(s.trait)}.</b> ` : ''}${e(mode === 'roast' ? s.persona.roast : s.persona.line)}</p>${guessLine(guess, s.persona, isSample)}${friendLine(friend, s.persona)}
       <p class="tally" hidden></p>
       <p class="next-hint">Tap for your card →</p>`,
   });
@@ -667,18 +672,40 @@ export function buildCards(s, { guess, isSample, mode = 'roast' } = {}) {
     bg: '#1a1033',
     fg: '#fff6e0',
     accent: '#ffd23f',
+    mount: (el, ctx) => mountLook(el, s, ctx.restyleShare),
     html: `
       <p class="kicker">Your card</p>
-      <p class="lead yours-lead">${T('Your year on one card. Send it to the group.', 'Your year on one card. Send it before you think twice.')}</p>
+      <div class="look-bar" data-interactive>
+        <div class="seg" role="group" aria-label="Card size">
+          <button type="button" data-look="story" aria-pressed="true">Story</button>
+          <button type="button" data-look="post" aria-pressed="false">Post</button>
+        </div>
+        <button type="button" class="look-boxes" data-boxes aria-haspopup="dialog">Change boxes</button>
+      </div>
       <button class="share-frame glow" data-act="zoom" data-interactive aria-label="Your card. Tap to zoom in.">
         <img class="share-preview" alt="Your shareable card" /><span class="shine"></span>
         <span class="zoom-hint" aria-hidden="true">${icon('zoom', 16)}Tap to zoom</span>
       </button>
       <div class="share-actions">
         <button class="btn btn-primary glow" data-act="share">Share my card</button>
-        <a class="btn btn-whatsapp" data-whatsapp target="_blank" rel="noopener">${WHATSAPP}WhatsApp</a>
-        <button class="btn btn-ghost btn-small" data-act="save">Save image</button>
-        <button class="btn btn-ghost btn-small" data-act="restart">Start over</button>
+        <div class="share-icons">
+          <a class="share-icon" data-whatsapp target="_blank" rel="noopener" aria-label="Send on WhatsApp"><span class="disc wa">${WHATSAPP.replace(/20/g, '26')}</span>WhatsApp</a>
+          <button class="share-icon" data-act="post-x" aria-label="Post on X"><span class="disc x">${X_ICON}</span>Post on X</button>
+          <button class="share-icon" data-act="challenge" aria-label="Challenge a friend"><span class="disc vs">VS</span>Challenge</button>
+          <button class="share-icon" data-act="save" aria-label="Save image"><span class="disc save">${SAVE_ICON}</span>Save</button>
+        </div>
+        <button class="restart-link" data-act="restart">Start over</button>
+      </div>
+      <div class="boxes-sheet" data-interactive role="dialog" aria-modal="true" aria-label="Pick 4 boxes" hidden>
+        <p class="boxes-title">Pick 4 boxes for your card</p>
+        <div class="boxes-list">${shareTileOptions(s)
+          .map(
+            (t) =>
+              `<button type="button" class="box-chip" data-tile="${t.id}" aria-pressed="false"><b>${e(t.label)}</b><span>${e(t.value)}</span></button>`
+          )
+          .join('')}</div>
+        <p class="boxes-count" aria-live="polite"></p>
+        <button type="button" class="btn btn-primary boxes-done">Done</button>
       </div>`,
   });
 
@@ -809,4 +836,67 @@ export function teaserLines(s) {
   else if (s.topByCount[0]) lines.push(`Someone really likes ${s.topByCount[0].name}.`);
   lines.push('Okay. Brace yourself.');
   return lines;
+}
+
+// From a friend's challenge link: their personality next to yours.
+function friendLine(friend, mine) {
+  if (!friend) return '';
+  const same = friend.id === mine.id;
+  return `<p class="friend-line">${
+    same ? `Your friend got ${e(friend.name)} too. Twins.` : `Your friend got ${e(friend.name)}. You got this.`
+  }</p>`;
+}
+
+// The last screen's controls: Story or Post size, and which 4 boxes.
+function mountLook(el, s, restyleShare) {
+  const seg = el.querySelectorAll('[data-look]');
+  seg.forEach((b) =>
+    b.addEventListener('click', () => {
+      seg.forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
+      feel('flip');
+      restyleShare({ format: b.dataset.look });
+    })
+  );
+
+  const sheet = el.querySelector('.boxes-sheet');
+  const chips = [...sheet.querySelectorAll('[data-tile]')];
+  const count = sheet.querySelector('.boxes-count');
+  const done = sheet.querySelector('.boxes-done');
+  let picked = defaultTileIds(s);
+  const show = () => {
+    chips.forEach((c) => c.setAttribute('aria-pressed', String(picked.includes(c.dataset.tile))));
+    count.textContent =
+      picked.length === 4 ? '4 of 4 picked' : `${picked.length} of 4 picked. Pick ${4 - picked.length} more.`;
+    done.disabled = picked.length !== 4;
+  };
+  chips.forEach((c) =>
+    c.addEventListener('click', () => {
+      const id = c.dataset.tile;
+      if (picked.includes(id)) {
+        picked = picked.filter((x) => x !== id);
+        feel('back', 0);
+      } else if (picked.length < 4) {
+        picked = [...picked, id];
+        feel('pop', picked.length / 4);
+      } else {
+        feel('locked');
+        count.textContent = 'That is 4 already. Tap one to drop it first.';
+        return;
+      }
+      show();
+    })
+  );
+  const opener = el.querySelector('[data-boxes]');
+  opener.addEventListener('click', () => {
+    feel('open');
+    show();
+    sheet.hidden = false;
+    chips[0]?.focus();
+  });
+  done.addEventListener('click', () => {
+    feel('right');
+    sheet.hidden = true;
+    restyleShare({ tiles: picked });
+    opener.focus();
+  });
 }

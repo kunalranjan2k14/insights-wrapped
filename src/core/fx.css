@@ -429,11 +429,226 @@ button.share-frame {
     height: auto;
     max-width: 100%;
   }
-  .card[data-id='yours'] .yours-lead {
-    display: none;
-  }
 }
 .share-frame .zoom-hint .ico {
   /* line up with the letters, which sit low in this small sticker */
   transform: translateY(-2px);
+}
+
+/* The last screen: size switch and "Change boxes" above the card. */
+.look-bar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+}
+.seg {
+  display: inline-flex;
+  border: var(--line);
+  border-radius: 999px;
+  overflow: hidden;
+  background: var(--paper);
+}
+.seg button,
+.look-boxes {
+  font: 800 14px/1 var(--body);
+  min-height: 36px;
+  padding: 0 14px;
+  border: 0;
+  color: var(--ink);
+  background: transparent;
+  cursor: pointer;
+}
+.seg button[aria-pressed='true'] {
+  background: var(--haldi);
+}
+.seg button + button {
+  border-left: var(--line);
+}
+.look-boxes {
+  border: var(--line);
+  border-radius: 999px;
+  background: var(--paper);
+  box-shadow: 3px 3px 0 var(--ink);
+}
+.card[data-id='yours'] > .share-frame[data-format='post'] {
+  aspect-ratio: 4 / 5;
+}
+.share-actions .wide {
+  grid-column: 1 / -1;
+}
+.btn-x {
+  background: #000;
+  color: #fff;
+}
+.btn-challenge {
+  background: var(--paper);
+  color: var(--ink);
+}
+
+/* Pick 4 boxes: a sheet over the last screen. */
+.card > .boxes-sheet {
+  position: absolute;
+  inset: auto 0 0 0;
+  max-height: 85%;
+  overflow-y: auto;
+  background: var(--paper);
+  color: var(--ink);
+  border-top: var(--line);
+  border-radius: 24px 24px 0 0;
+  padding: 20px 18px calc(18px + env(safe-area-inset-bottom));
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  z-index: 5;
+  box-shadow: 0 -10px 0 rgba(0, 0, 0, 0.25);
+}
+.boxes-sheet[hidden] {
+  display: none;
+}
+.boxes-title {
+  font: 400 26px/1.1 var(--display);
+  text-transform: uppercase;
+}
+.boxes-list {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+.box-chip {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  text-align: left;
+  border: var(--line);
+  border-radius: 14px;
+  background: #fff;
+  color: var(--ink);
+  padding: 8px 10px;
+  font: 600 14px/1.2 var(--body);
+  cursor: pointer;
+}
+.box-chip b {
+  font-size: 12px;
+  text-transform: uppercase;
+  color: var(--rani);
+}
+.box-chip[aria-pressed='true'] {
+  background: var(--haldi);
+  box-shadow: 3px 3px 0 var(--ink);
+}
+.boxes-count {
+  font-weight: 700;
+  font-size: 15px;
+}
+.boxes-done:disabled {
+  opacity: 0.45;
+}
+
+/* A friend's challenge link */
+.challenge-banner {
+  background: var(--ink);
+  color: var(--paper);
+  border: var(--line);
+  border-radius: 16px;
+  padding: 10px 14px 8px;
+  font-size: 16px;
+  box-shadow: 4px 4px 0 var(--rani);
+}
+.challenge-banner b {
+  color: var(--haldi);
+}
+.friend-line {
+  font-weight: 800;
+  color: var(--haldi);
+}
+
+/* The last screen: one big Share button, then the platforms as icons, so the
+   card itself gets the room. */
+.card[data-id='yours'] .share-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.share-icons {
+  display: flex;
+  justify-content: space-around;
+  gap: 6px;
+}
+.share-icon {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  min-width: 64px;
+  background: none;
+  border: 0;
+  padding: 0;
+  color: inherit;
+  font: 700 12px/1 var(--body);
+  text-decoration: none;
+  cursor: pointer;
+}
+.share-icon .disc {
+  display: grid;
+  place-items: center;
+  width: 50px;
+  height: 50px;
+  border-radius: 50%;
+  border: var(--line);
+  box-shadow: 3px 3px 0 var(--ink);
+  background: var(--paper);
+  color: var(--ink);
+}
+.share-icon .disc.wa {
+  background: #25d366;
+}
+.share-icon .disc.x {
+  background: #000;
+  color: #fff;
+  border-color: #fff;
+}
+.share-icon .disc.vs {
+  background: var(--rani);
+  color: var(--paper);
+  font: 400 20px/1 var(--display);
+  padding-top: 2px;
+}
+.share-icon:active .disc {
+  transform: translate(2px, 2px);
+  box-shadow: 1px 1px 0 var(--ink);
+}
+.restart-link {
+  align-self: center;
+  background: none;
+  border: 0;
+  color: inherit;
+  font: 700 14px/1 var(--body);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  min-height: 28px;
+  padding: 0 12px;
+  cursor: pointer;
+}
+
+/* The smallest phones (iPhone SE 1st gen): the card matters more than labels. */
+@media (max-height: 620px) {
+  .card[data-id='yours'] > .kicker {
+    display: none;
+  }
+  .card[data-id='yours'] {
+    gap: 8px;
+  }
+  .share-icon {
+    font-size: 0;
+    gap: 0;
+  }
+  .share-icon .disc {
+    width: 42px;
+    height: 42px;
+  }
+  .card[data-id='yours'] .share-actions .btn {
+    min-height: 42px;
+  }
 }

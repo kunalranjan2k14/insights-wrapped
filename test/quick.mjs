@@ -469,7 +469,9 @@ test('Stage 4: 15 personalities, a second trait, and roast or nice copy on every
   for (const id of ['small', 'odd', 'festival']) assert.ok(!roast.some((c) => c.id === id), `${id} card was removed`);
   // The card's own sentences change, not just the extra tone line.
   const main = (html) => html.replace(/<p class="zing">[^<]*<\/p>/, '');
+  // (Except "Your card", which is just the card and its buttons.)
   for (let i = 0; i < roast.length; i++) {
+    if (roast[i].id === 'yours') continue;
     assert.notEqual(main(roast[i].html), main(nice[i].html), `${roast[i].id} changes its main text with the tone`);
   }
   assert.ok(roast.find((c) => c.id === 'persona').html.includes(escapeHtml(s.persona.roast)));
@@ -608,6 +610,15 @@ test('His report: the share card keeps 4 boxes and nothing overlaps', async () =
       assert.ok(L.badges + 128 + 5 < FOOTER, 'badges above "Make yours"');
     }
   }
+  // Post size (4:5): no chart, still no overlaps.
+  for (const name of [1, 2])
+    for (const roast of [1, 2, 3]) {
+      const P = shareLayout(name, roast, 'post');
+      assert.equal(P.chart, null);
+      assert.ok(P.tilesTop >= P.bubbleEnd + 20 && P.gap >= 24, `post (${name}, ${roast}): gap ${P.gap}`);
+      assert.ok(P.th >= 150, `post tiles readable (${name}, ${roast}): ${P.th}`);
+      assert.ok(P.badges + 128 + 5 < P.footer, `post badges above "Make yours" (${name}, ${roast})`);
+    }
   assert.ok(TILE_H >= 150);
   assert.ok(shareLayout(2, 3).th >= 160, 'tiles stay big enough to read');
   const s = computeStats(sampleTransactions(2025));
@@ -696,4 +707,53 @@ test('His call: a pasted link shows a big preview image, title and description',
   const png = readFileSync(new URL('../public/og.png', import.meta.url));
   assert.equal(png.readUInt32BE(16), 1200);
   assert.equal(png.readUInt32BE(20), 630);
+});
+
+test('Stage 5: pick your 4 boxes', async () => {
+  const { shareTileOptions, shareTiles, defaultTileIds } = await import('../src/wraps/upi/share.js');
+  const s = computeStats(sampleTransactions(2025));
+  const opts = shareTileOptions(s);
+  assert.ok(opts.length >= 8, 'plenty to choose from');
+  assert.doesNotMatch(JSON.stringify(opts), /₹|rahul|priya|ankit|sneha|vikram/i);
+  assert.equal(defaultTileIds(s).length, 4);
+  assert.deepEqual(
+    shareTiles(s, ['chai', 'late', 'peak', 'badges']).map((t) => t[0]),
+    ['Chai index', 'After 11 pm', 'Peak hour', 'Badges']
+  );
+  // Unknown or too few: filled up from the defaults, always 4.
+  assert.equal(shareTiles(s, ['nope', 'chai']).length, 4);
+  // A statement without times offers no time boxes.
+  const noTimes = computeStats(sampleTransactions(2025).map((t) => ({ ...t, hasTime: false })));
+  if (!noTimes.hasTimes) assert.ok(!shareTileOptions(noTimes).some((t) => ['late', 'peak'].includes(t.id)));
+});
+
+test('Stage 5: Post on X text fits, challenge link carries only the personality', async () => {
+  const { xMessage, finalMessage, challengeMessage, challengeLink, friendFromHash } =
+    await import('../src/wraps/upi/share.js');
+  const { PERSONAS, DEFAULT_PERSONA } = await import('../src/wraps/upi/stats.js');
+  const s = computeStats(sampleTransactions(2025));
+  for (const p of [...PERSONAS, DEFAULT_PERSONA])
+    for (const mode of ['roast', 'nice']) {
+      const t = xMessage({ ...s, persona: p }, mode);
+      const counted = t.replace(/https:\/\/\S+/, 'x'.repeat(23)).length;
+      assert.ok(counted <= 280, `${p.id} ${mode}: ${counted}`);
+      assert.ok(t.includes(p.name));
+      assert.doesNotMatch(t, /""/, `${p.id} ${mode}: no doubled quote marks`);
+      assert.doesNotMatch(finalMessage({ ...s, persona: p }, mode), /""/);
+    }
+  assert.match(challengeLink(s), new RegExp(`/#vs=${s.persona.id}$`));
+  assert.doesNotMatch(challengeMessage(s), /₹|\d{3,}/, 'no amounts or counts');
+  assert.equal(friendFromHash(`#vs=${s.persona.id}`).id, s.persona.id);
+  assert.equal(friendFromHash('#vs=steady').id, 'steady');
+  assert.equal(friendFromHash('#vs=<script>'), null);
+  assert.equal(friendFromHash(''), null);
+  // The friend's personality shows on your personality card.
+  const friend = PERSONAS.find((p) => p.id !== s.persona.id);
+  const card = buildCards(s, { friend }).find((c) => c.id === 'persona');
+  assert.ok(card.html.includes(`Your friend got ${friend.name}`));
+  assert.ok(
+    !buildCards(s)
+      .find((c) => c.id === 'persona')
+      .html.includes('Your friend')
+  );
 });

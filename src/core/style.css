@@ -1008,7 +1008,7 @@ button {
   z-index: 0;
 }
 
-.card > *:not(.deco):not(.aurora):not(.grain):not(.card-shares) {
+.card > *:not(.deco):not(.aurora):not(.grain):not(.card-shares):not(.boxes-sheet) {
   position: relative;
   z-index: 3;
 }

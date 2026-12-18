@@ -157,7 +157,7 @@ with sync_playwright() as p:
     wait_js(page, "document.querySelector('.share-preview')?.src?.startsWith('blob:')", 10000)
     page.wait_for_timeout(500)
     page.screenshot(path=str(SHOTS / f"{n:02d}-card.png"))
-    wa = page.get_attribute(".card.active a.btn-whatsapp", "href") or ""
+    wa = page.get_attribute(".card.active a[data-whatsapp]", "href") or ""
     from urllib.parse import unquote
     check("WhatsApp button opens WhatsApp with the link", wa.startswith("https://wa.me/?text=") and "insights-wrapped" in unquote(wa), wa[:80])
     check("WhatsApp message names the personality, no money", "Auto-Hailer" in unquote(wa) and "₹" not in unquote(wa), unquote(wa))
@@ -593,7 +593,8 @@ with sync_playwright() as p:
     wait_js(g, "document.querySelector('.card.active .share-preview')?.src?.startsWith('blob:')", 10000)
     g.wait_for_timeout(1200)
     fb = g.locator(".card.active .share-frame").bounding_box()
-    check("yours: the card is big enough to read (390x844)", fb["height"] >= 480, f"{fb['width']:.0f}x{fb['height']:.0f}")
+    # (a little smaller since Stage 5 added the size switch and two buttons)
+    check("yours: the card is big enough to read (390x844)", fb["height"] >= 400, f"{fb['width']:.0f}x{fb['height']:.0f}")
     btm = g.evaluate("document.querySelector('.card.active .share-actions [data-act=restart]').getBoundingClientRect().bottom")
     check("yours: Share, WhatsApp, Save and Start over fit without scrolling", btm <= 844, f"bottom={btm:.0f}")
     check("yours: says you can zoom, in words", "Tap to zoom" in (g.text_content(".card.active .zoom-hint") or ""))
@@ -606,7 +607,74 @@ with sync_playwright() as p:
     g.click(".zoom")
     g.wait_for_timeout(200)
     check("yours: tapping again closes the big view", g.locator(".zoom").count() == 0 and on("yours"))
+
+    # Stage 5: Story or Post size, pick your 4 boxes, Post on X, Challenge a friend.
+    def preview_size():
+        return g.evaluate("""() => new Promise((ok) => { const i = new Image(); i.onload = () => ok([i.naturalWidth, i.naturalHeight]);
+          i.src = document.querySelector('.card.active .share-preview').src; })""")
+    check("stage5: the card starts Story size (1080x1920)", preview_size() == [1080, 1920], str(preview_size()))
+    src0 = g.get_attribute(".card.active .share-preview", "src")
+    g.click(".card.active [data-look=post]")
+    wait_js(g, f"document.querySelector('.card.active .share-preview').src !== '{src0}'", 8000)
+    check("stage5: Post makes a 1080x1350 card", preview_size() == [1080, 1350], str(preview_size()))
+    pb = g.locator(".card.active .share-frame").bounding_box()
+    check("stage5: the frame on screen is Post-shaped", abs(pb["width"] / pb["height"] - 0.8) < 0.03, f"{pb['width']:.0f}x{pb['height']:.0f}")
+    with g.expect_download() as dl:
+        g.click(".card.active [data-act=save]")
+    check("stage5: Save gives the Post image its own name", dl.value.suggested_filename.endswith("-post.png"), dl.value.suggested_filename)
+    src1 = g.get_attribute(".card.active .share-preview", "src")
+    g.click(".card.active [data-look=story]")
+    wait_js(g, f"document.querySelector('.card.active .share-preview').src !== '{src1}'", 8000)
+    check("stage5: back to Story size", preview_size() == [1080, 1920])
+
+    g.click(".card.active [data-boxes]")
+    sheet = g.locator(".card.active .boxes-sheet")
+    sb = sheet.bounding_box()
+    check("stage5: 'Change boxes' opens the picker, on screen", sheet.is_visible() and sb["y"] >= 0 and sb["y"] + sb["height"] <= 845, str(sb))
+    picked = lambda: g.locator(".card.active .box-chip[aria-pressed=true]").count()
+    check("stage5: 4 boxes are picked to start", picked() == 4)
+    free = g.locator(".card.active .box-chip[aria-pressed=false]")
+    free.first.click()
+    check("stage5: can't pick a 5th", picked() == 4, g.text_content(".card.active .boxes-count"))
+    g.locator(".card.active .box-chip[aria-pressed=true]").last.click()
+    check("stage5: Done waits until there are 4", g.is_disabled(".card.active .boxes-done"))
+    g.click(".card.active .box-chip[data-tile=chai]")
+    src2 = g.get_attribute(".card.active .share-preview", "src")
+    g.click(".card.active .boxes-done")
+    wait_js(g, f"document.querySelector('.card.active .share-preview').src !== '{src2}'", 8000)
+    check("stage5: Done closes the picker and redraws the card", not sheet.is_visible() and on("yours"))
+
+    g.evaluate("window.__opened = []; window.open = (u) => { window.__opened.push(u); return null; }")
+    with g.expect_download() as dl:
+        g.click(".card.active [data-act=post-x]")
+    xurl = g.evaluate("window.__opened.find((u) => String(u).startsWith('https://x.com/')) || ''")
+    from urllib.parse import urlparse, parse_qs
+    xtext = parse_qs(urlparse(xurl).query).get("text", [""])[0]
+    check("stage5: Post on X opens X with the text ready", xurl.startswith("https://x.com/intent/post?") and "UPI Wrapped says I'm" in xtext, xtext[:60])
+    check("stage5: ...and saves the Post-size image to attach", dl.value.suggested_filename.endswith("-post.png"))
+    check("stage5: X text has no money", "₹" not in xtext)
+
+    g.evaluate("window.__shared = null; navigator.share = async (d) => { window.__shared = d; }")
+    g.click(".card.active [data-act=challenge]")
+    wait_js(g, "!!window.__shared", 3000)
+    ctext = g.evaluate("window.__shared.text")
+    check("stage5: Challenge a friend sends a link with only the personality", "#vs=" in ctext and "₹" not in ctext, ctext)
+    check("stage5: the challenge sends no image", not g.evaluate("!!window.__shared.files"))
+    vs = ctext.split("#vs=")[1].split()[0]
     mg.close()
+
+    # The friend opens that link.
+    fc = browser.new_context(viewport={"width": 390, "height": 844})
+    fg = fc.new_page()
+    fg.goto(BASE + "#vs=" + vs)
+    banner = fg.text_content(".challenge-banner") or ""
+    check("stage5: the friend's home screen says what you got", "Your friend got The" in banner, banner)
+    bb = fg.locator("#sample").bounding_box()
+    check("stage5: the banner keeps 'sample' on screen", bb["y"] + bb["height"] <= 844, f"{bb['y']:.0f}")
+    fg.goto("about:blank")  # a change after # alone doesn't reload the page
+    fg.goto(BASE + "#vs=nonsense")
+    check("stage5: a broken link shows no banner", fg.locator(".challenge-banner").count() == 0)
+    fc.close()
 
     # His call: sound on by default, and each interaction has its own sound.
     sc = browser.new_context(viewport={"width": 390, "height": 844})
