@@ -636,7 +636,10 @@ test('His call: a sound and a vibration for every interaction, sound on by defau
   for (const f of ['src/core/story.js', 'src/core/fx.js', 'src/wraps/upi/games.js', 'src/wraps/upi/index.js']) {
     const src = readFileSync(new URL(`../${f}`, import.meta.url), 'utf8');
     for (const m of src.matchAll(/feel\('([a-z]+)'\)/g)) used.add(m[1]);
-    for (const m of src.matchAll(/'(right|close|wrong|rewind|open|next|back|start|roast|nice)'/g)) used.add(m[1]);
+    for (const m of src.matchAll(
+      /'(right|close|wrong|rewind|open|shut|next|back|start|roast|nice|send|shutter|land|takeoff)'/g
+    ))
+      used.add(m[1]);
   }
   for (const k of used) {
     assert.ok(fx.SOUNDS[k], `a sound for "${k}"`);

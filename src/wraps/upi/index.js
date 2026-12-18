@@ -168,6 +168,7 @@ export function mount(error) {
     start(sampleTransactions(), true);
   };
   app.querySelector('#sample').addEventListener('click', sample);
+  app.querySelectorAll('details').forEach((d) => d.addEventListener('toggle', () => feel(d.open ? 'open' : 'shut')));
   app.querySelector('#sample-after-error')?.addEventListener('click', sample);
 
   app.querySelectorAll('[data-mode]').forEach((b) =>
@@ -311,9 +312,10 @@ function airplaneText() {
     : "<strong>You're offline.</strong> Your statement literally can't leave this phone. Go ahead.";
 }
 
-function updateAirplane() {
+function updateAirplane(ev) {
   const box = app.querySelector('.airplane');
   if (!box) return;
+  if (ev) feel(navigator.onLine ? 'land' : 'takeoff');
   box.classList.toggle('offline', !navigator.onLine);
   box.querySelector('.airplane-text').innerHTML = airplaneText();
 }
@@ -473,6 +475,7 @@ function start(txns, isSample, problems = []) {
   const lines = teaserLines(stats);
   const STEP = 750;
   showLoading(lines, STEP);
+  lines.forEach((_, k) => later(k * STEP, () => feel('type')));
   let begun = false;
   const begin = () => {
     if (begun) return;

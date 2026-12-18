@@ -182,10 +182,67 @@ export const SOUNDS = {
     marimba(step(i + 1), 0, 0.08, 0.18);
     marimba(step(i), 0.07, 0.08);
   },
-  // Buttons and picks: a water-drop "bloop".
-  pop: () => tone(380, 0, 0.11, { type: 'sine', to: 1400, volume: 0.16, attack: 0.003 }),
-  // Slider steps, slot reel, counting digits: a woodblock tick.
-  tick: () => tone(1900, 0, 0.025, { type: 'triangle', to: 1300, volume: 0.05, attack: 0.001 }),
+  // Buttons and picks: a water-drop "bloop". Given 0–1, it bloops higher
+  // (a busier day on the calendar sounds brighter).
+  pop: (p = 0) => {
+    const k = typeof p === 'number' && p <= 1 ? 1 + p : 1;
+    tone(380 * k, 0, 0.11, { type: 'sine', to: 1400 * k, volume: 0.16, attack: 0.003 });
+  },
+  // Slider steps and counting digits: a woodblock tick whose pitch follows
+  // the value, so dragging up sounds like climbing.
+  tick: (p) => {
+    const f = typeof p === 'number' && p <= 1 ? 900 + p * 1800 : 1900;
+    tone(f, 0, 0.025, { type: 'triangle', to: f * 0.7, volume: 0.05, attack: 0.001 });
+  },
+  // The slot-machine reel: clicks at random notes, like a wheel of fortune.
+  slot: () => marimba(SCALE[Math.floor(Math.random() * SCALE.length)] * 2, 0, 0.04, 0.05),
+  // Pulling the slot lever to stop the reel: a heavy clunk.
+  clunk: () => {
+    tone(110, 0, 0.14, { type: 'square', to: 60, volume: 0.08, filter: 600 });
+    whoosh(0, 0.05, 1500, 800, 0.08);
+    tone(2600, 0.05, 0.08, { type: 'sine', volume: 0.03 });
+  },
+  // Pouring chai: bubbly glugs.
+  pour: () =>
+    [0, 0.05, 0.1].forEach((d) =>
+      tone(220 + Math.random() * 160, d, 0.07, { type: 'sine', to: 500 + Math.random() * 300, volume: 0.09 })
+    ),
+  // A calendar day with no payments: a hollow "tok".
+  empty: () => tone(240, 0, 0.09, { type: 'sine', to: 200, volume: 0.1, attack: 0.002 }),
+  // Sharing or sending to WhatsApp: a swoosh away with a little "pew".
+  send: () => {
+    whoosh(0, 0.25, 700, 4500, 0.07);
+    tone(900, 0.05, 0.2, { type: 'sine', to: 2400, volume: 0.07 });
+  },
+  // Saving the image: a camera shutter.
+  shutter: () => {
+    whoosh(0, 0.03, 3000, 2000, 0.12);
+    whoosh(0.08, 0.04, 2500, 1500, 0.1);
+  },
+  // Money raining down: coins landing here and there.
+  rain: () => {
+    for (let k = 0; k < 9; k++) {
+      const f = [2093, 2349, 2637, 3136][k % 4];
+      tone(f, k * 0.11 + Math.random() * 0.05, 0.12, { type: 'square', volume: 0.04, filter: 5000 });
+    }
+  },
+  // While their statement is read: typewriter keys and a carriage-return ding.
+  type: () => {
+    for (let k = 0; k < 4; k++) whoosh(k * 0.06, 0.02, 3000, 2600, 0.06);
+    tone(2637, 0.26, 0.2, { type: 'sine', volume: 0.04 });
+  },
+  // Airplane mode on: a jet taking off. Back online: it lands.
+  takeoff: () => {
+    whoosh(0, 0.9, 300, 3000, 0.12);
+    tone(200, 0, 0.9, { type: 'sawtooth', to: 600, volume: 0.06, filter: 900 });
+  },
+  land: () => {
+    whoosh(0, 0.7, 2500, 300, 0.06);
+    marimba(659, 0.6, 0.08);
+    marimba(523, 0.7, 0.08);
+  },
+  // Muting: one last blip going down.
+  mute: () => tone(700, 0, 0.12, { type: 'sine', to: 250, volume: 0.08 }),
   // Scratching the card: a short dry rasp.
   scratch: () => whoosh(0, 0.06, 3500, 2500, 0.05),
   // Right: a marimba "ta-da-ding" run up, with a sparkle on top.
@@ -222,9 +279,8 @@ export const SOUNDS = {
     tone(320, 0, 0.16, { type: 'sine', to: 90, volume: 0.2, attack: 0.002 });
     whoosh(0, 0.03, 800, 400, 0.05);
   },
-  // Catching a shooting star: a magic twinkle running up.
-  star: () =>
-    [1568, 1976, 2349, 2794, 3136].forEach((f, k) => tone(f, k * 0.035, 0.14, { type: 'sine', volume: 0.045 })),
+  // Catching a shooting star: a magic twinkle, a step higher with each one caught.
+  star: (n = 0) => [0, 2, 4].forEach((d, k) => tone(step(n + d) * 2, k * 0.04, 0.16, { type: 'sine', volume: 0.045 })),
   // Zooming in and out: a slide whistle up, and back down.
   open: () => tone(500, 0, 0.32, { type: 'sine', to: 1900, volume: 0.1, wobble: 14, rate: 9 }),
   shut: () => tone(1700, 0, 0.26, { type: 'sine', to: 450, volume: 0.09, wobble: 12, rate: 9 }),
@@ -272,6 +328,17 @@ export const BUZZ = {
   back: 8,
   pop: 10,
   tick: 4,
+  slot: 3,
+  clunk: [30, 20, 10],
+  pour: 6,
+  empty: 8,
+  send: [10, 30, 25],
+  shutter: [8, 40, 8],
+  rain: [6, 60, 6, 60, 6],
+  type: 5,
+  takeoff: [20, 40, 40, 40, 60],
+  land: [40, 60, 20],
+  mute: 10,
   scratch: 3,
   right: [15, 40, 15],
   close: 20,
@@ -296,7 +363,7 @@ export const BUZZ = {
 
 // Fast repeats (ticks) are thinned so they stay a texture, not a buzz-saw.
 const last = {};
-const GAP = { tick: 45, scratch: 70 };
+const GAP = { tick: 45, scratch: 70, slot: 30, pour: 120 };
 
 // Play a moment: its sound (if sound is on) and its vibration.
 export function feel(kind, arg) {
@@ -359,7 +426,7 @@ export function spin(el, names, onLand) {
       return;
     }
     el.textContent = names[k % names.length];
-    feel('tick');
+    feel('slot');
     k++;
     setTimeout(next, 55 + Math.pow(k / steps, 3) * 260);
   };

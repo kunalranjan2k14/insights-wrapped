@@ -236,6 +236,7 @@ export function mountHeatmap(card, s) {
     const when = WEEKDAY_DAY.format(new Date(y, m, dd));
     if (!d) {
       out.textContent = `${when}: no payments. A rare day off.`;
+      feel('empty');
       return;
     }
     const where = d.places
@@ -244,7 +245,7 @@ export function mountHeatmap(card, s) {
       .join(', ');
     const more = d.places.length > 3 ? ` and ${plural(d.places.length - 3, 'more place')}` : '';
     out.textContent = `${when}: ${plural(d.count, 'payment')}. ${where}${more}.`;
-    feel('pop');
+    feel('pop', Math.min(1, d.count / 12));
   });
 }
 
@@ -364,7 +365,7 @@ export function mountRace(card, s, onDone) {
       if (c) {
         callout.textContent = `${c.who} overtakes ${c.over}!`;
         feel('overtake');
-      } else feel('tick');
+      } else feel('tick', k / last);
       setTimeout(tick, 330);
     };
     setTimeout(tick, 400);
@@ -455,7 +456,7 @@ export function mountPour(card, { countUp }) {
   const pourOne = () => {
     cups[k++].classList.add('full');
     tickUp();
-    feel('tick');
+    feel('pour');
     if (k >= cups.length) {
       stop();
       btn.textContent = 'All poured. Cheers.';
@@ -626,7 +627,7 @@ export function mountStars(card, { countUp }) {
         card.querySelector('.catch-q').textContent = 'Night owl confirmed.';
         countUp();
         feel('win');
-      } else feel('star');
+      } else feel('star', caught);
     })
   );
 }
@@ -673,9 +674,10 @@ export function mountReel(card, names) {
   el.classList.add('spinning');
   let k = 0;
   let stopped = false;
-  const stop = () => {
+  const stop = (byHand) => {
     if (stopped) return;
     stopped = true;
+    if (byHand === true) feel('clunk');
     clearInterval(loop);
     clearTimeout(auto);
     btn.remove();
@@ -687,12 +689,12 @@ export function mountReel(card, names) {
   const loop = setInterval(() => {
     if (!card.isConnected || !card.classList.contains('active')) return stop();
     el.textContent = names[k++ % names.length];
-    feel('tick');
+    feel('slot');
   }, 90);
   // Nobody gets stuck: it stops by itself after a few seconds.
   const auto = setTimeout(stop, 6000);
-  btn.addEventListener('click', stop);
-  el.addEventListener('click', stop);
+  btn.addEventListener('click', () => stop(true));
+  el.addEventListener('click', () => stop(true));
 }
 
 // --- Self-awareness across every game: each card keeps the scores it earned

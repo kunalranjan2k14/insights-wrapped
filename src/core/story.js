@@ -69,7 +69,8 @@ export function playStory(opts) {
   );
   // Sliders tick as they move, like a dial.
   stage.addEventListener('input', (ev) => {
-    if (ev.target.matches('input[type=range]')) feel('tick');
+    const r = ev.target;
+    if (r.matches('input[type=range]')) feel('tick', (r.value - r.min) / (r.max - r.min || 1));
   });
   stage.addEventListener('pointerdown', (ev) => {
     inGame = !!ev.target.closest('[data-interactive], input');
@@ -104,14 +105,16 @@ export function playStory(opts) {
   });
   const soundBtn = app.querySelector('.sound');
   soundBtn.addEventListener('click', () => {
+    if (isSoundOn()) feel('mute'); // a last blip, then quiet
     setSound(!isSoundOn());
     soundBtn.setAttribute('aria-pressed', String(isSoundOn()));
-    feel('pop');
+    if (isSoundOn()) feel('pop');
   });
   stage.addEventListener('click', (ev) => {
     const act = ev.target.closest('[data-act]')?.dataset.act;
-    if (act) feel({ restart: 'rewind', zoom: 'open' }[act] || 'pop');
-    if (ev.target.closest('[data-whatsapp], .card-wa')) feel('pop');
+    if (act)
+      feel({ restart: 'rewind', zoom: 'open', share: 'send', 'share-card': 'send', save: 'shutter' }[act] || 'pop');
+    if (ev.target.closest('[data-whatsapp], .card-wa')) feel('send');
     if (act === 'share') share();
     if (act === 'share-card') shareCard(story.index);
     if (act === 'save') save();
@@ -191,7 +194,7 @@ function celebrate(i, how) {
   const c = story.opts.cards[i];
   if (c.fx === 'rain') {
     moneyRain(stage);
-    setTimeout(() => feel('coins'), 250);
+    setTimeout(() => feel('rain'), 200);
   }
 }
 
@@ -228,7 +231,7 @@ function countUp(card, release) {
     el.textContent = fmt(to * (1 - Math.pow(1 - p, 3)));
     if (p < 1 && card.classList.contains('active')) {
       // The digits rattle like a counter, slowing as the number settles.
-      if (p < 0.85) feel('tick');
+      if (p < 0.85) feel('tick', p);
       requestAnimationFrame(tick);
     } else {
       el.textContent = fmt(to);
