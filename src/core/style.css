@@ -270,6 +270,29 @@ button {
   gap: 14px;
 }
 
+.visit-count {
+  align-self: center;
+  margin: 2px 0 0;
+  padding: 6px 16px 5px;
+  background: var(--ink);
+  color: var(--haldi);
+  border-radius: 999px;
+  box-shadow: 3px 3px 0 var(--rani);
+  font-size: 15px;
+  font-weight: 700;
+  transform: rotate(-2deg);
+}
+.visit-count[hidden] {
+  display: none;
+}
+.visit-count b {
+  font-family: var(--display);
+  font-weight: 400;
+  font-size: 19px;
+  letter-spacing: 0.02em;
+  color: var(--paper);
+}
+
 .formats {
   font-size: 14px;
   font-weight: 600;

@@ -11,6 +11,9 @@
 //   shareText,        // text that goes with the image when shared
 //   xText,            // shorter text for "Post on X" (data-act="post-x")
 //   challengeText,    // text with a challenge link (data-act="challenge")
+//   whatsappText,     // text for the WhatsApp links (defaults to shareText)
+//   onCard,           // (index, card) each time a card is shown
+//   onAction,         // (action, card id) on share, save, WhatsApp and the like
 //   onExit,           // called on close / "Start over"
 // })
 //
@@ -135,6 +138,8 @@ export function playStory(opts) {
         }[act] || 'pop'
       );
     if (ev.target.closest('[data-whatsapp], .card-wa')) feel('send');
+    const wa = ev.target.closest('[data-whatsapp]') ? 'whatsapp' : ev.target.closest('.card-wa') ? 'whatsapp-card' : '';
+    if (act || wa) opts.onAction?.(act || wa, opts.cards[story.index]?.id);
     if (act === 'share') share();
     if (act === 'share-card') shareCard(story.index);
     if (act === 'save') save();
@@ -147,7 +152,7 @@ export function playStory(opts) {
   // WhatsApp's link can carry text and the site link (not the image: that
   // goes through the share menu). Nothing is sent until they tap it.
   const wa = app.querySelector('[data-whatsapp]');
-  if (wa) wa.href = `https://wa.me/?text=${encodeURIComponent(opts.shareText)}`;
+  if (wa) wa.href = `https://wa.me/?text=${encodeURIComponent(opts.whatsappText || opts.shareText)}`;
 
   go(0);
   prepareShareImage();
@@ -196,12 +201,13 @@ function go(i) {
   }
   countUp(cards[i]);
   celebrate(i, first ? 'start' : back ? 'back' : 'next');
+  story.opts.onCard?.(i, story.opts.cards[i]);
 }
 
 // "Share" (the card as an image) and "WhatsApp" (a line of text and the link:
 // WhatsApp links can't carry images) for a card that can be shared.
 function cardShares(spec, opts) {
-  const text = opts.cardShareText ? opts.cardShareText(spec) : spec.text;
+  const text = opts.cardShareText ? opts.cardShareText(spec, 'wa') : spec.text;
   return `<div class="card-shares">
     <button class="card-share" data-act="share-card">Share</button>
     <a class="card-wa" href="https://wa.me/?text=${encodeURIComponent(text)}" target="_blank" rel="noopener">WhatsApp</a>

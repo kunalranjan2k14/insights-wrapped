@@ -408,21 +408,27 @@ export async function drawShareCard(s, mode = 'roast', { format = 'story', tiles
 
 // What goes out with a shared card (and in its WhatsApp message): the fact,
 // UPI Wrapped's verdict, and a question back to the friend. No money, no names.
-export function cardMessage(spec) {
+export function cardMessage(spec, ref = 'share') {
   const verdict = spec.zing ? `\nUPI Wrapped's verdict: "${spec.zing}"` : '';
-  return `${spec.text}${verdict}\n\nWhat's yours? → https://${SITE_URL} #UPIWrapped`;
+  return `${spec.text}${verdict}\n\nWhat's yours? → ${siteLink(ref)} #UPIWrapped`;
+}
+
+// The site's address, tagged with where the link was shared (?ref=wa, x,
+// challenge…), so the public dashboard can show which shares bring people.
+export function siteLink(ref) {
+  return `https://${SITE_URL}/?ref=${ref}`;
 }
 
 // In quote marks, unless the line already starts with one ("5 mins away"...).
 const quoted = (t) => (/^["“]/.test(t) ? t : `"${t}"`);
 
 // What goes out with the final card: the personality and its roast.
-export function finalMessage(stats, mode = 'roast') {
+export function finalMessage(stats, mode = 'roast', ref = 'share') {
   const p = stats.persona;
   const trait = stats.trait ? `, ${stats.trait}` : '';
   const said = mode === 'roast' ? p.roast : p.line;
   const badges = stats.badges.length ? `\n${stats.badges.length} of ${stats.badgeList.length} badges unlocked.` : '';
-  return `UPI Wrapped says I'm ${p.name}${trait}.\n${quoted(said)}${badges}\n\nWhat's your UPI personality? → https://${SITE_URL} #UPIWrapped`;
+  return `UPI Wrapped says I'm ${p.name}${trait}.\n${quoted(said)}${badges}\n\nWhat's your UPI personality? → ${siteLink(ref)} #UPIWrapped`;
 }
 
 // For X, which allows 280 characters (a link counts as 23): the personality
@@ -431,8 +437,8 @@ export function xMessage(stats, mode = 'roast') {
   const p = stats.persona;
   const said = mode === 'roast' ? p.roast : p.line;
   const head = `UPI Wrapped says I'm ${p.name}.`;
-  const tail = `What's yours? https://${SITE_URL} #UPIWrapped`;
-  const room = 280 - head.length - (tail.length - `https://${SITE_URL}`.length + 23) - 6;
+  const tail = `What's yours? ${siteLink('x')} #UPIWrapped`;
+  const room = 280 - head.length - (tail.length - siteLink('x').length + 23) - 6;
   const quote = said.length <= room ? said : `${said.slice(0, room - 1).replace(/\s+\S*$/, '')}…`;
   return `${head}\n${quoted(quote)}\n\n${tail}`;
 }
@@ -440,7 +446,7 @@ export function xMessage(stats, mode = 'roast') {
 // "Challenge a friend": a link that carries only the personality's id, after
 // the # so it never reaches a server. The friend's home screen reads it.
 export function challengeLink(stats) {
-  return `https://${SITE_URL}/#vs=${stats.persona.id}`;
+  return `${siteLink('challenge')}#vs=${stats.persona.id}`;
 }
 
 export function challengeMessage(stats) {

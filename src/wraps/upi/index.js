@@ -31,7 +31,8 @@ import {
   clearScreenTimers,
 } from '../../core/ui.js';
 import { playStory } from '../../core/story.js';
-import { SITE_URL, REPO_URL, STATS_URL } from '../../core/site.js';
+import { SITE_URL, REPO_URL } from '../../core/site.js';
+import { track, visitCount } from '../../core/track.js';
 
 const LOADING_STEPS = ['Finding every payment…', 'Recognising merchants…', 'Counting the chai…', 'Almost there…'];
 
@@ -123,6 +124,7 @@ export function mount(error) {
           <button class="mode-btn" data-mode="roast" aria-pressed="${mode === 'roast'}">${icon('roast', 22)} Roast me</button>
           <button class="mode-btn" data-mode="nice" aria-pressed="${mode === 'nice'}">${icon('nice', 22)} Be nice</button>
         </div>
+        <p class="visit-count" hidden><b></b> visits so far</p>
       </div>
 
       <div class="airplane${navigator.onLine ? '' : ' offline'}" role="status">${PLANE}<span class="airplane-text">${airplaneText()}</span></div>
@@ -154,7 +156,7 @@ export function mount(error) {
           <summary>How do I know nothing is uploaded?</summary>
           <div class="answer">
             <ul>
-              <li>The page carries a security rule (<code>connect-src 'none'</code>) that makes your browser block every attempt to send data anywhere.</li>
+              <li>The page carries a security rule (<code>connect-src</code>) that makes your browser block every attempt to send data anywhere. The one address it may read is the public visitor count, a fixed file that receives nothing.</li>
               <li>Load this page, switch on airplane mode, then choose your file. It works fully offline.</li>
               <li>The code is open: <a href="${REPO_URL}" target="_blank" rel="noopener">read it on GitHub</a>.</li>
               <li>Nothing is saved. Close the tab and it's gone.</li>
@@ -167,7 +169,7 @@ export function mount(error) {
         </details>
       </section>
 
-      <p class="footer">Made by <a href="https://kunalranjan2k14.github.io/" target="_blank" rel="noopener">Kunal Ranjan</a> with contributions from <a href="https://archismandinda.github.io/" target="_blank" rel="noopener">Archisman Dinda</a>. Not affiliated with NPCI or any bank or app. Our visitor numbers are public: <a href="${STATS_URL}" target="_blank" rel="noopener">see them live</a>.</p>
+      <p class="footer">Made by <a href="https://kunalranjan2k14.github.io/" target="_blank" rel="noopener">Kunal Ranjan</a> with contributions from <a href="https://archismandinda.github.io/" target="_blank" rel="noopener">Archisman Dinda</a>. Not affiliated with NPCI or any bank or app.</p>
     </main>`;
 
   if (error) feel('error');
@@ -179,7 +181,15 @@ export function mount(error) {
       handleFiles(files);
     }
   });
+  // The public visitor count, once GoatCounter answers (a number only, shown as text).
+  visitCount().then((n) => {
+    const el = app.querySelector('.visit-count');
+    if (!n || !el) return;
+    el.querySelector('b').textContent = n;
+    el.hidden = false;
+  });
   const sample = () => {
+    track('upi/start/sample');
     feel('pop');
     start(sampleTransactions(), true);
   };
@@ -479,6 +489,7 @@ function explain(name, err) {
 
 function start(txns, isSample, problems = []) {
   const stats = computeStats(txns);
+  if (!isSample) track(stats ? 'upi/start/statement' : 'upi/error/no-payments');
   if (!stats) {
     mount('No payments found in that file.');
     return;
@@ -511,12 +522,25 @@ function play(stats, cards) {
     formatters: { rupees },
     makeShareImage: (look) => drawShareCard(stats, mode, look),
     makeCardImage: (spec) => drawStatCard(spec, stats.to.getFullYear()),
-    cardShareText: (spec) => cardMessage(spec),
+    cardShareText: (spec, ref) => cardMessage(spec, ref),
     shareFileName: `upi-wrapped-${stats.to.getFullYear()}.png`,
     shareText: finalMessage(stats, mode),
+    whatsappText: finalMessage(stats, mode, 'wa'),
     xText: xMessage(stats, mode),
     challengeText: challengeMessage(stats),
     onExit: () => mount(),
+    // Anonymous counts (src/core/track.js): how far people get and how they share.
+    onCard: (i, card) => {
+      if (card.id === 'persona') {
+        track('upi/finished');
+        track(`upi/persona/${stats.persona.id}`);
+        track(`upi/mode/${mode}`);
+      }
+    },
+    onAction: (act, cardId) => {
+      const name = { 'share-card': `card/${cardId}`, 'whatsapp-card': `whatsapp-card/${cardId}` }[act] || act;
+      if (act !== 'zoom') track(`upi/share/${name}`);
+    },
   });
 }
 

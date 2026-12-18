@@ -2,7 +2,7 @@
 
 **Your year in UPI, roasted.** Drop in a PhonePe, Google Pay, Paytm or bank statement and get your year as Spotify Wrapped-style stories: your money clock, your chai index, your #1, your streak, and your UPI personality. All of it is made on your phone. Nothing is uploaded.
 
-[![Visitors](https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fkunalranjan.goatcounter.com%2Fcounter%2FTOTAL.json&query=%24.count&label=visitors&color=ff3d7f)](https://kunalranjan.goatcounter.com)
+[![Visitors](https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fkunalranjan.goatcounter.com%2Fcounter%2F%252Finsights-wrapped.json&query=%24.count&label=visitors&color=ff3d7f)](https://kunalranjan.goatcounter.com)
 
 **Try it:** [kunalranjan2k14.github.io/insights-wrapped](https://kunalranjan2k14.github.io/insights-wrapped/). Tap _Try with sample data_ if you don't have a statement handy.
 
@@ -32,16 +32,16 @@ Read the full thinking in **[the case study](docs/CASE-STUDY.md)**.
 
 A promise in a privacy policy is a sentence. Here it is enforced by the browser, and tested.
 
-| Layer                      | What it does                                                                                                                                                       |
-| -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| **No server**              | It's a static site. There is nowhere to upload to.                                                                                                                 |
-| **The browser blocks it**  | The Content-Security-Policy sets `connect-src 'none'`: `fetch`, XHR, WebSocket and beacons to any address are refused, even if a bug or a library tried.           |
-| **Works in airplane mode** | A service worker caches the app. The home page invites you to switch on airplane mode before choosing your file.                                                   |
-| **No third-party code**    | pdf.js and the fonts are bundled. The Excel reader is our own, about 150 lines on the browser's `DecompressionStream`.                                             |
-| **Nothing stored**         | No cookies, no localStorage. Closing the tab drops the data.                                                                                                       |
-| **Tested on every change** | The browser tests try to leak data by `fetch`, beacon and image, check that every attempt is blocked, and check that no request leaves the site during a full run. |
+| Layer                      | What it does                                                                                                                                                                                      |
+| -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **No server**              | It's a static site. There is nowhere to upload to.                                                                                                                                                |
+| **The browser blocks it**  | The Content-Security-Policy refuses `fetch`, XHR, WebSocket and beacons to every address but one: reading the public visitor count, a fixed file. Even a bug or a library couldn't send anything. |
+| **Works in airplane mode** | A service worker caches the app. The home page invites you to switch on airplane mode before choosing your file.                                                                                  |
+| **No third-party code**    | pdf.js and the fonts are bundled. The Excel reader is our own, about 150 lines on the browser's `DecompressionStream`.                                                                            |
+| **Nothing stored**         | No cookies, no localStorage. Closing the tab drops the data.                                                                                                                                      |
+| **Tested on every change** | The browser tests try to leak data by `fetch`, beacon and image, check that every attempt is blocked, and check that no request leaves the site during a full run.                                |
 
-The only outside request is a page-view counter (GoatCounter) whose address is fixed in the HTML and carries no statement data. Its numbers are public: [see them live](https://kunalranjan.goatcounter.com).
+The only outside requests are anonymous counts to GoatCounter: a visit, and fixed event names such as `upi/finished` or `upi/share/whatsapp`. They carry nothing from a statement, and the numbers are public: [see them live](https://kunalranjan.goatcounter.com). See [what is counted](docs/ARCHITECTURE.md#what-is-counted).
 
 ## How it works
 

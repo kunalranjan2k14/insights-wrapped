@@ -4,7 +4,7 @@ New here? Read the [case study](docs/CASE-STUDY.md), [architecture](docs/ARCHITE
 
 ## The one rule
 
-Everything runs on the user's phone. The page's security policy blocks all network requests (`connect-src 'none'`), and it must stay that way. No `fetch`, no analytics scripts, no CDNs, no APIs. If a change needs the network, discuss it in an issue first.
+Everything runs on the user's phone. The page's security policy blocks all network requests (`connect-src`) except reading the public visitor count, and it must stay that way. No `fetch` of anything else, no analytics scripts, no CDNs, no APIs. Anonymous counts go through `src/core/track.js` only, as fixed event names, never anything from a statement. If a change needs the network, discuss it in an issue first.
 
 Never put real statements, chats, names or account numbers in code, tests, issues or screenshots. Use the fake fixtures (`test/make_fixtures.py`) or the sample data.
 

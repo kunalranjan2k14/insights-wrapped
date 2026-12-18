@@ -765,7 +765,7 @@ test('Stage 5: Post on X text fits, challenge link carries only the personality'
       assert.doesNotMatch(t, /""/, `${p.id} ${mode}: no doubled quote marks`);
       assert.doesNotMatch(finalMessage({ ...s, persona: p }, mode), /""/);
     }
-  assert.match(challengeLink(s), new RegExp(`/#vs=${s.persona.id}$`));
+  assert.match(challengeLink(s), new RegExp(`/\\?ref=challenge#vs=${s.persona.id}$`));
   assert.doesNotMatch(challengeMessage(s), /₹|\d{3,}/, 'no amounts or counts');
   assert.equal(friendFromHash(`#vs=${s.persona.id}`).id, s.persona.id);
   assert.equal(friendFromHash('#vs=steady').id, 'steady');
@@ -932,4 +932,25 @@ test('Personas rework: no personality takes over a crowd of different people', a
   assert.ok(steady <= N * 0.35, `Steady Scanner for at most a third: ${steady}`);
   for (const [id, n] of Object.entries(rest)) assert.ok(n <= N * 0.15, `${id} for at most 15%: ${n}`);
   assert.ok(Object.keys(rest).length >= 12, `plenty of variety: ${JSON.stringify(counts)}`);
+});
+
+test('Anonymous counts: only fixed event names, never anything from a statement', async () => {
+  const { countUrl, isEventName } = await import('../src/core/track.js');
+  const { cardMessage, finalMessage, xMessage, siteLink } = await import('../src/wraps/upi/share.js');
+  const { PERSONAS, DEFAULT_PERSONA } = await import('../src/wraps/upi/stats.js');
+  for (const p of [...PERSONAS, DEFAULT_PERSONA]) assert.ok(isEventName(`upi/persona/${p.id}`), p.id);
+  for (const bad of ['upi/₹500', 'Priya Sharma', 'upi/persona/<x>', 'a b', '', 'x'.repeat(61)])
+    assert.equal(isEventName(bad), false, bad);
+  assert.equal(countUrl({ path: 'upi/₹500', event: true }), null);
+  const u = new URL(countUrl({ path: 'upi/finished', event: true }));
+  assert.equal(u.origin, 'https://kunalranjan.goatcounter.com');
+  assert.equal(u.searchParams.get('p'), 'upi/finished');
+  assert.equal(u.searchParams.get('e'), 'true');
+  assert.deepEqual([...u.searchParams.keys()].sort(), ['e', 'p', 'rnd']);
+  // Shared links say where they were shared, so the dashboard shows which shares bring people.
+  const s = computeStats(sampleTransactions(2025));
+  assert.match(finalMessage(s, 'roast', 'wa'), /\?ref=wa /);
+  assert.match(xMessage(s), /\?ref=x /);
+  assert.match(cardMessage({ text: 'Hi' }, 'wa'), /\?ref=wa /);
+  assert.equal(siteLink('share'), 'https://kunalranjan2k14.github.io/insights-wrapped/?ref=share');
 });

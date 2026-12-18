@@ -21,7 +21,7 @@ We treated this as a design constraint, not a marketing line. It ruled out a ser
 It also became the product's strongest selling point, so we made it **checkable by anyone**:
 
 - The home page says _"Don't trust us? Turn on airplane mode now. It still works."_ and the badge flips when the phone goes offline.
-- The browser itself refuses every network request (`connect-src 'none'`), so even a bug can't leak data.
+- The browser itself refuses every network request except reading the public visitor count, so even a bug can't leak data.
 - The tests try to leak data on every change and fail the build if anything gets out.
 
 A promise that users can test for themselves in five seconds is worth more than a privacy policy.

@@ -101,15 +101,31 @@ Share images are drawn on a `<canvas>` at full resolution (1080×1920 for Story,
 
 ## Privacy, enforced in layers
 
-| Layer                                     | How                                                                                                                                 |
-| ----------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
-| Browser policy                            | CSP with `connect-src 'none'`, `default-src 'none'`, scripts only from the site itself, no `form-action`.                           |
-| No dependencies at runtime from elsewhere | pdf.js, its worker and the fonts are bundled. The `.xlsx` reader is ours.                                                           |
-| No storage                                | No cookies, localStorage or IndexedDB. Data lives in memory for the tab's lifetime.                                                 |
-| Offline-first                             | A service worker caches every file, so the app works in airplane mode.                                                              |
-| Escaping                                  | Every string from a file goes through `escapeHtml` before reaching the page.                                                        |
-| Share rules                               | `shareable` flag, no amounts on images, challenge link carries only a personality id after `#`.                                     |
-| Tests                                     | Browser tests try to leak by `fetch`, beacon and image and expect each to be blocked; a full run must make no request off the site. |
+| Layer                                     | How                                                                                                                                                           |
+| ----------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Browser policy                            | CSP with `default-src 'none'`, scripts only from the site itself, no `form-action`, and `connect-src` limited to one fixed address: the public visitor count. |
+| No dependencies at runtime from elsewhere | pdf.js, its worker and the fonts are bundled. The `.xlsx` reader is ours.                                                                                     |
+| No storage                                | No cookies, localStorage or IndexedDB. Data lives in memory for the tab's lifetime.                                                                           |
+| Offline-first                             | A service worker caches every file, so the app works in airplane mode.                                                                                        |
+| Escaping                                  | Every string from a file goes through `escapeHtml` before reaching the page.                                                                                  |
+| Share rules                               | `shareable` flag, no amounts on images, challenge link carries only a personality id after `#`.                                                               |
+| Tests                                     | Browser tests try to leak by `fetch`, beacon and image and expect each to be blocked; a full run must make no request off the site.                           |
+
+## What is counted
+
+The site sends anonymous counts to a public [GoatCounter dashboard](https://kunalranjan.goatcounter.com), so anyone can see how it's used. Each count is an image request carrying a fixed name from the code (`src/core/track.js`); names are checked against a pattern, so nothing read from a statement can ever be sent. Counts are sent only from the live site, never from previews, local runs or tests.
+
+| Count                                          | When                                                                                        |
+| ---------------------------------------------- | ------------------------------------------------------------------------------------------- |
+| a visit to `/insights-wrapped`                 | the home page opens, with the referring site (origin only) and the `?ref=` of a shared link |
+| `upi/start/sample`, `upi/start/statement`      | a story starts                                                                              |
+| `upi/error/no-payments`                        | a file had no payments the app could read                                                   |
+| `upi/finished`                                 | the personality card is reached                                                             |
+| `upi/persona/<id>`, `upi/mode/<roast or nice>` | which of the 20 personalities, and which voice                                              |
+| `upi/share/<action>`                           | Share, Save, Post on X, Challenge or WhatsApp, and from which card                          |
+| `upi/challenge-opened`                         | someone opened a friend's challenge link                                                    |
+
+Shared links are tagged with where they were shared (`?ref=wa`, `x`, `share`, `challenge`), so the dashboard shows which kind of share brings people in. The home page shows the public visit count, read from GoatCounter: the one address the page is allowed to read.
 
 ## Performance
 

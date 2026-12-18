@@ -5,10 +5,13 @@ import { viteSingleFile } from 'vite-plugin-singlefile';
 //   npm run build         -> multi-file site for GitHub Pages (strict CSP, offline service worker, visit counter)
 //   npm run build:single  -> one self-contained HTML file for previews
 //
-// In both, connect-src 'none' stops the page from sending anything over the network
-// (fetch, XHR, WebSocket, beacons). Statement data can only ever stay in this tab.
+// connect-src stops the page from sending anything over the network (fetch, XHR,
+// WebSocket, beacons). The site allows exactly one address: reading the public
+// visitor count, a fixed file. The preview allows none. Statement data can only
+// ever stay in this tab.
 
 const GOATCOUNTER = 'https://kunalranjan.goatcounter.com';
+const VISIT_COUNT = `${GOATCOUNTER}/counter/%2Finsights-wrapped.json`;
 
 function csp(mode) {
   const single = mode === 'single';
@@ -18,12 +21,12 @@ function csp(mode) {
     single ? "script-src 'unsafe-inline'" : "script-src 'self'",
     single ? "style-src 'unsafe-inline'" : "style-src 'self' 'unsafe-inline'",
     single ? 'font-src data:' : "font-src 'self' data:",
-    // Images: our own files, generated share cards (blob/data), and the page-view pixel.
+    // Images: our own files, generated share cards (blob/data), and the anonymous counts (src/core/track.js).
     single ? 'img-src data: blob:' : `img-src 'self' data: blob: ${GOATCOUNTER}`,
     // pdf.js parses PDFs in a worker created from a blob.
     single ? 'worker-src blob:' : "worker-src 'self' blob:",
     single ? "manifest-src 'none'" : "manifest-src 'self'",
-    "connect-src 'none'",
+    single ? "connect-src 'none'" : `connect-src ${VISIT_COUNT}`,
     "form-action 'none'",
     "base-uri 'none'",
     "object-src 'none'",
@@ -35,12 +38,9 @@ function securityHeadersPlugin(mode) {
     name: 'inject-csp',
     transformIndexHtml(html) {
       const single = mode === 'single';
-      const counter = single
-        ? ''
-        : `<img class="visit-pixel" src="${GOATCOUNTER}/count?p=/insights-wrapped" alt="" width="1" height="1" referrerpolicy="no-referrer">`;
       return html
         .replace('%CSP%', csp(mode))
-        .replace('<!--VISIT_PIXEL-->', counter)
+        .replace('<!--VISIT_PIXEL-->', '')
         .replace('<!--MANIFEST-->', single ? '' : '<link rel="manifest" href="./manifest.webmanifest">')
         .replace(/<link rel="icon"[^>]*>/, (tag) => (single ? '' : tag));
     },
