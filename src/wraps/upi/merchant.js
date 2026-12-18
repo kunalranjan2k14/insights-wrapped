@@ -186,6 +186,11 @@ function pickName(narration) {
   return 'Other';
 }
 
+// Payees that may be a shop but must never be named on a share card: a
+// chemist, clinic or hospital as "My #1" would tell the world about someone's
+// health, and a loan about their money troubles.
+const UNSHAREABLE = new Set(['health', 'loan']);
+
 // Words that mark a business, not a person.
 const BUSINESS =
   /\b(store|stores|mart|shop|electricals?|electronics|traders?|enterprises?|agency|agencies|services|pvt|ltd|llp|limited|pg|hostel|medicals?|pharmacy|bakery|sweets?|mithai|kirana|general|supermarket|hardware|motors|garage|salon|parlour|clinic|hospital|fruits|veg|vegetables|corner|centre|center|foods?|bar|restaurant|hotel|cafe|caterers|tailors?|laundry|dry clean|xerox|petrol|fuel|filling|travels|tours|school|college|academy|institute|society|associates|industries|solutions|technologies|systems)\b/i;
@@ -193,7 +198,10 @@ const BUSINESS =
 export function merchantOf(narration) {
   const lower = narration.toLowerCase();
   for (const [name, re, category] of BRANDS) {
-    if (re.test(lower)) return { name, category, shop: category !== 'loan' };
+    if (re.test(lower)) {
+      const shop = category !== 'loan';
+      return { name, category, shop, shareable: shop && !UNSHAREABLE.has(category) };
+    }
   }
   const raw = pickName(cleanNarration(narration));
   const name = titleCase(raw).slice(0, 32) || 'Other';
@@ -207,5 +215,5 @@ export function merchantOf(narration) {
   // A shop by its own name. A person paid with "chai" in the note is still a
   // person, so their name never reaches a share.
   const shop = [CHAI, STAY, HEALTH, GROCERY, FOOD_PLACE, BUSINESS].some((re) => re.test(ln));
-  return { name, category, shop };
+  return { name, category, shop, shareable: shop && !UNSHAREABLE.has(category) };
 }

@@ -179,8 +179,8 @@ export function buildCards(s, { guess, isSample, mode = 'roast', friend = null }
             },
           });
       },
-      // A shop or brand is named; a friend's name never leaves the phone.
-      share: first.shop
+      // A shop or brand is named; a friend's name, a clinic or a loan never leaves the phone.
+      share: first.shareable
         ? {
             kicker: 'My #1',
             big: first.name,
@@ -216,7 +216,7 @@ export function buildCards(s, { guess, isSample, mode = 'roast', friend = null }
   if (raceOn) {
     const winner = s.race.series[0];
     const first = s.topByCount[0];
-    const named = winner.shop;
+    const named = winner.shareable;
     cards.push({
       id: 'race',
       share: {

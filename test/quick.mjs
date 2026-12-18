@@ -251,6 +251,30 @@ test('Share image never shows a person as "My #1": only shops and brands', () =>
   assert.equal(shareablePlace(onlyPeople), null);
 });
 
+test('Share image never names a chemist, clinic or hospital as "My #1"', () => {
+  const pay = (narration, n) =>
+    Array.from({ length: n }, (_, i) => ({
+      date: new Date(2026, 0, 1 + i),
+      time: null,
+      amount: 50,
+      type: 'debit',
+      narration,
+    }));
+  for (const n of [
+    'Paid to SHARMA MEDICALS',
+    'Paid to CITY HOSPITAL',
+    'Paid to APOLLO PHARMACY',
+    'Paid to SMILE DENTAL CLINIC',
+  ])
+    assert.equal(merchantOf(n).shareable, false, n);
+  assert.equal(merchantOf('Paid to SAMPLE KIRANA STORE').shareable, true);
+  const s = computeStats([...pay('Paid to SHARMA MEDICALS', 30), ...pay('UPI/DR/1/SWIGGY/YESB/swiggy@ybl', 10)]);
+  assert.equal(s.topByCount[0].name, 'Sharma Medicals');
+  assert.equal(shareablePlace(s).name, 'Swiggy');
+  const race = buildCards(s).find((c) => c.id === 'race' || c.id === 'top');
+  assert.doesNotMatch(JSON.stringify(race.share), /sharma|medical/i);
+});
+
 test('Loading teaser lines come from the data and never mention money', () => {
   const s = computeStats(sampleTransactions(2025));
   const lines = teaserLines(s);

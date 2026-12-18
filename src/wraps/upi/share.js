@@ -212,7 +212,7 @@ export async function drawStatCard(spec, year) {
 // The top place that is a shop or brand, never a person: payees we can't
 // categorise (often friends, flatmates, family) stay off the share image.
 export function shareablePlace(s) {
-  return s.topByCount.find((m) => m.shop) || null;
+  return s.topByCount.find((m) => m.shareable) || null;
 }
 
 // Payments per month across the statement (counts only, never money).

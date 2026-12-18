@@ -33,7 +33,14 @@ export function computeStats(txns) {
   const byMerchant = new Map();
   for (const t of out) {
     if (t.name === 'Other' || t.name === 'UPI payment') continue;
-    const m = byMerchant.get(t.name) || { name: t.name, category: t.category, shop: t.shop, count: 0, amount: 0 };
+    const m = byMerchant.get(t.name) || {
+      name: t.name,
+      category: t.category,
+      shop: t.shop,
+      shareable: t.shareable,
+      count: 0,
+      amount: 0,
+    };
     m.count++;
     m.amount += t.amount;
     byMerchant.set(t.name, m);
@@ -116,7 +123,13 @@ export function computeStats(txns) {
       const per = Array(raceMonths.length).fill(0);
       for (const t of out) if (t.name === m.name) per[monthIndex(t.date)]++;
       let run = 0;
-      return { name: m.name, category: m.category, shop: m.shop, counts: per.map((c) => (run += c)) };
+      return {
+        name: m.name,
+        category: m.category,
+        shop: m.shop,
+        shareable: m.shareable,
+        counts: per.map((c) => (run += c)),
+      };
     }),
   };
 
