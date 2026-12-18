@@ -650,3 +650,14 @@ test('His call: a sound and a vibration for every interaction, sound on by defau
   assert.notEqual(fx.SOUNDS.right, fx.SOUNDS.wrong);
   assert.ok(used.size >= 18, `${used.size} kinds in use`);
 });
+
+test('His report: sound levels. Every sound has a loudness tier and a measured level', async () => {
+  const fx = await import('../src/core/fx.js');
+  const all = Object.values(fx.TIERS).flat();
+  assert.equal(new Set(all).size, all.length, 'no sound in two tiers');
+  assert.deepEqual([...all].sort(), Object.keys(fx.SOUNDS).sort(), 'every sound is in a tier');
+  for (const k of Object.keys(fx.SOUNDS)) assert.ok(fx.LEVELS[k] > 0, `${k} has a measured level`);
+  // Background sits under feedback, which sits under the big moments.
+  const t = fx.TARGET_DB;
+  assert.ok(t.background < t.feedback && t.feedback < t.moment);
+});

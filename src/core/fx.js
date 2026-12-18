@@ -96,6 +96,9 @@ export function setSound(on) {
   if (on) ctx();
 }
 
+// Each sound's level correction while it plays (see LEVELS).
+let trim = 1;
+
 // One note: a pitch (optionally gliding to another), a shape, a quick fade.
 // Extras: wobble (vibrato, for cartoon voices and springs) and a soft filter
 // (to round off buzzy shapes into a trombone or kazoo).
@@ -105,6 +108,7 @@ function tone(
   length,
   { type = 'triangle', volume = 0.12, to = null, attack = 0.005, wobble = 0, rate = 6, filter = 0, hold = 0 } = {}
 ) {
+  volume *= trim;
   const t = audio.currentTime + start;
   const o = audio.createOscillator();
   const v = audio.createGain();
@@ -150,6 +154,7 @@ function bell(freq, start, length = 0.5, volume = 0.1) {
 
 // Air: filtered noise that sweeps, for whooshes.
 function whoosh(start, length, from, to, volume = 0.08) {
+  volume *= trim;
   const t = audio.currentTime + start;
   const n = audio.createBuffer(1, Math.ceil(audio.sampleRate * length), audio.sampleRate);
   const d = n.getChannelData(0);
@@ -323,6 +328,86 @@ export const SOUNDS = {
   },
 };
 
+// How loud each kind of sound should be, by tier. Background sounds come
+// often and stay underneath; feedback answers a tap; moments stand out.
+export const TIERS = {
+  background: ['tick', 'slot', 'scratch', 'pour', 'type'],
+  feedback: [
+    'next',
+    'back',
+    'pop',
+    'empty',
+    'locked',
+    'mute',
+    'flip',
+    'throw',
+    'send',
+    'shutter',
+    'reveal',
+    'star',
+    'clunk',
+  ],
+  moment: [
+    'right',
+    'close',
+    'wrong',
+    'coins',
+    'rain',
+    'win',
+    'start',
+    'go',
+    'overtake',
+    'open',
+    'shut',
+    'takeoff',
+    'land',
+    'rewind',
+    'roast',
+    'nice',
+    'error',
+  ],
+};
+// Target loudness per tier (RMS, dB), and each sound's correction to meet
+// it, measured by rendering every sound offline (see test/sound-levels).
+export const TARGET_DB = { background: -40, feedback: -31, moment: -27 };
+export const LEVELS = {
+  back: 1.07,
+  close: 1.25,
+  clunk: 0.96,
+  coins: 2.6,
+  empty: 0.9,
+  error: 1.5,
+  flip: 0.64,
+  go: 2.29,
+  land: 1.88,
+  locked: 0.46,
+  mute: 1.11,
+  next: 0.86,
+  nice: 1.44,
+  open: 1.33,
+  overtake: 3.32,
+  pop: 0.58,
+  pour: 0.35,
+  rain: 2.88,
+  reveal: 0.82,
+  rewind: 2.32,
+  right: 1.02,
+  roast: 1.55,
+  scratch: 2.22,
+  send: 1.18,
+  shut: 1.48,
+  shutter: 4.08,
+  slot: 0.87,
+  star: 1.63,
+  start: 1.01,
+  takeoff: 3.47,
+  throw: 6,
+  tick: 1.03,
+  type: 0.84,
+  win: 1.03,
+  wrong: 1.2,
+};
+
 export const BUZZ = {
   next: 8,
   back: 8,
@@ -372,20 +457,15 @@ export function feel(kind, arg) {
   last[kind] = now;
   if (typeof window !== 'undefined') window.__feel?.push(kind); // tests listen here
   if (soundOn && SOUNDS[kind] && ctx()) {
+    trim = LEVELS[kind] ?? 1;
     try {
       SOUNDS[kind](arg);
     } catch {
       /* audio not ready yet */
     }
+    trim = 1;
   }
   buzz(BUZZ[kind]);
-}
-
-// Kept for older callers: sfx plays only the sound.
-export function sfx(kind) {
-  const map = { card: 'next', spin: 'tick', tada: 'win' };
-  const k = map[kind] || kind;
-  if (soundOn && SOUNDS[k] && ctx()) SOUNDS[k]();
 }
 
 export function buzz(pattern) {
