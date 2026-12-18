@@ -1899,6 +1899,9 @@ canvas.scratch {
   flex-wrap: wrap;
 }
 .mode-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
   border: var(--line);
   border-radius: 999px;
   padding: 6px 14px 3px;

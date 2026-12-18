@@ -433,3 +433,7 @@ button.share-frame {
     display: none;
   }
 }
+.share-frame .zoom-hint .ico {
+  /* line up with the letters, which sit low in this small sticker */
+  transform: translateY(-2px);
+}

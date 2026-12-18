@@ -639,6 +639,35 @@ with sync_playwright() as p:
         check(f"sound: {what} has its own sound", kind in log, str(sorted(set(log))))
     sc.close()
 
+    # His call: icons line up with the letters beside them (within 1.5px).
+    ALIGN = """(sel) => [...document.querySelectorAll(sel)].filter(i => i.getBoundingClientRect().width > 0).map(i => {
+      const host = i.parentElement; const prev = host.style.transform; host.style.transform = 'none';
+      const r = i.getBoundingClientRect();
+      const t = [...host.childNodes].find(n => n.nodeType === 3 && n.textContent.trim());
+      const rg = document.createRange(); rg.selectNodeContents(t); const tr = rg.getClientRects()[0];
+      const cs = getComputedStyle(host); const c = document.createElement('canvas').getContext('2d');
+      c.font = `${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`;
+      const m = c.measureText(t.textContent.trim()); const capH = c.measureText('H').actualBoundingBoxAscent;
+      const baseline = tr.top + (tr.height + m.fontBoundingBoxAscent - m.fontBoundingBoxDescent) / 2;
+      host.style.transform = prev;
+      return [t.textContent.trim(), +((r.top + r.height / 2) - (baseline - capH / 2)).toFixed(1)];
+    })"""
+    ac = browser.new_context(viewport={"width": 390, "height": 844})
+    ag = ac.new_page()
+    ag.goto(BASE)
+    ag.wait_for_timeout(1200)
+    found = ag.evaluate(ALIGN, ".mode-btn .ico")
+    ag.click("#sample")
+    ag.wait_for_selector(".card.active")
+    for cid, sel in [("persona", ".card.active .reel-stop .ico"), ("yours", ".card.active .zoom-hint .ico")]:
+        ag.evaluate("""(cid) => { for (let k = 0; k < 40; k++) { if (document.querySelector('.card.active').dataset.id === cid) return; document.dispatchEvent(new KeyboardEvent('keydown', {key: 'ArrowRight'})); } }""", cid)
+        ag.wait_for_timeout(1500)
+        found += ag.evaluate(ALIGN, sel)
+    check("icons: found next to text on the buttons", len(found) == 4, str(found))
+    for text, off in found:
+        check(f"icons: lined up with '{text}'", abs(off) <= 1.5, f"{off}px")
+    ac.close()
+
     # 11) What the Stage 3 review found.
     fx = browser.new_context(viewport={"width": 390, "height": 844})
     g = fx.new_page()
