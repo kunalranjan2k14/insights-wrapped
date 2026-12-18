@@ -161,18 +161,42 @@ export function computeStats(txns) {
   // months, at a steady price (one price change, like a plan going up, is fine).
   const recurring = new Map();
   for (const t of out.filter(named)) {
-    if (t.category === 'invest' || t.amount > 3000) continue;
-    const r = recurring.get(t.name) || { name: t.name, amounts: [], months: new Set(), total: 0 };
+    if (t.category === 'invest' || t.category === 'loan' || t.amount > 3000) continue;
+    const r = recurring.get(t.name) || { name: t.name, amounts: [], dates: [], months: new Set(), total: 0 };
     r.amounts.push(t.amount);
+    r.dates.push(`${t.date.getFullYear()}-${t.date.getMonth()}`);
     r.months.add(`${t.date.getFullYear()}-${t.date.getMonth()}`);
     r.total += t.amount;
     recurring.set(t.name, r);
   }
+  const steady = (r) => {
+    if (r.months.size < 4 || r.amounts.length > r.months.size * 1.25) return false;
+    const changes = r.amounts.filter((a, i) => i && Math.abs(a - r.amounts[i - 1]) > r.amounts[i - 1] * 0.05).length;
+    return changes <= Math.max(1, (r.amounts.length - 1) * 0.2);
+  };
+  // One company with several plans (an app store billing two things monthly):
+  // look at each price on its own.
+  const byPrice = (r) => {
+    const plans = new Map();
+    r.dates.forEach((d, i) => {
+      const a = r.amounts[i];
+      const key = [...plans.keys()].find((p) => Math.abs(a - p) <= p * 0.05) ?? a;
+      const plan = plans.get(key) || { name: r.name, amounts: [], months: new Set(), total: 0 };
+      plan.amounts.push(a);
+      plan.months.add(d);
+      plan.total += a;
+      plans.set(key, plan);
+    });
+    return [...plans.values()];
+  };
   const subs = [...recurring.values()]
-    .filter((r) => {
-      if (r.months.size < 4 || r.amounts.length > r.months.size * 1.25) return false;
-      const changes = r.amounts.filter((a, i) => i && Math.abs(a - r.amounts[i - 1]) > r.amounts[i - 1] * 0.05).length;
-      return changes <= Math.max(1, (r.amounts.length - 1) * 0.2);
+    .flatMap((r) => {
+      if (steady(r)) return [r];
+      // Only when the steady plans are most of what was paid there, so a shop
+      // that happens to charge the same now and then doesn't count.
+      const plans = byPrice(r).filter(steady);
+      const covered = plans.reduce((n, x) => n + x.amounts.length, 0);
+      return covered >= r.amounts.length * 0.75 ? plans : [];
     })
     .map((r) => ({ name: r.name, months: r.months.size, total: r.total, price: r.amounts.at(-1) }))
     .sort((a, b) => b.total - a.total);

@@ -76,9 +76,9 @@ export function findTime(text) {
 }
 
 // An amount needs a currency mark, Indian/Western grouping commas or two decimals,
-// so reference numbers like 412345678901 are not read as money.
+// so reference numbers (and bare numbers like 4.5) like 412345678901 are not read as money.
 const AMOUNT_RE =
-  /(?:(₹|rs\.?|inr)\s*)?(-?\d{1,3}(?:,\d{2,3})+(?:\.\d{1,2})?|-?\d+\.\d{2}|-?\d+)(?:\s*\((dr|cr)\)|\s+(dr|cr)\b)?/gi;
+  /(?:(₹|rs\.?|inr)\s*)?(-?\d{1,3}(?:,\d{2,3})+(?:\.\d{1,2})?|-?\d+\.\d{1,2}|-?\d+)(?:\s*\((dr|cr)\)|\s+(dr|cr)\b)?/gi;
 
 export function findAmounts(text) {
   const out = [];

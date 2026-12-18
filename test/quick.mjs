@@ -757,3 +757,91 @@ test('Stage 5: Post on X text fits, challenge link carries only the personality'
       .html.includes('Your friend')
   );
 });
+
+test('His real statement: amounts with one decimal keep their paise (₹44.5, not ₹44)', () => {
+  // Made-up lines in the PhonePe PDF layout.
+  const lines = [
+    'Sept 26, 2026  Paid to SAMPLE CAFE  DEBIT  ₹44.5',
+    '08:10 pm  Transaction ID T0000000000000000000001',
+    'Sept 25, 2026  Paid to SAMPLE STORE  DEBIT  ₹890.4',
+    '01:05 pm  Transaction ID T0000000000000000000002',
+    'Sept 24, 2026  Paid to SAMPLE MART  DEBIT  ₹1,336.9',
+    '11:00 am  Transaction ID T0000000000000000000003',
+  ];
+  assert.deepEqual(
+    fromLines(lines).map((t) => t.amount),
+    [1336.9, 890.4, 44.5]
+  );
+  assert.deepEqual(
+    findAmounts('₹44.5').map((a) => a.value),
+    [44.5]
+  );
+  // Still not money: a bare number with one decimal, like a version or a rating.
+  assert.deepEqual(findAmounts('rated 4.5 stars'), []);
+});
+
+test('His real statement: payee names come out clean', () => {
+  // Made-up payees in the PhonePe PDF layout, where the next line runs on.
+  const name = (n) => merchantOf(n).name;
+  assert.equal(
+    name('Paid to SAMPLE SOLUTIONS PRIVATE LIMITED Transaction ID T2605131858083628387687'),
+    'Sample Solutions'
+  );
+  assert.equal(name('Paid to ACME HEALTH CARE PRIVATE LIMITED UTR No. 547404519634'), 'Acme Health Care');
+  assert.equal(
+    name('Payment to SAMPLE20MEDIA20ENTERPRISES20LIMIT Transaction ID OLEX1'),
+    'Sample Media Enterprises Limit'
+  );
+  assert.equal(name('Paid to MC DONALDS'), "McDonald's");
+  for (const [n, cat] of [
+    ['Paid to PVR INOX LIMITED', 'fun'],
+    ['Paid to CINEPOLIS INDIA', 'fun'],
+    ['Paid to SUBWAY', 'eatout'],
+    ['Paid to AIRBNB', 'travel'],
+    ['Paid to WESTSIDE', 'shopping'],
+    ['Paid to TATA PLAY', 'bills'],
+    ['Payment to PRIME VIDEO RENTALS', 'fun'],
+  ])
+    assert.equal(merchantOf(n).category, cat, n);
+  // A loan instalment is a loan: never a shop on a share card, never a person.
+  const loan = merchantOf('Loan Installment Paid 000000XX00000000 Transaction ID NB1');
+  assert.equal(loan.name, 'Loan EMI');
+  assert.equal(loan.category, 'loan');
+  assert.equal(loan.shop, false);
+});
+
+test('His real statement: two plans from one company are two subscriptions, a loan is none', () => {
+  const tx = [];
+  for (let m = 3; m < 12; m++) {
+    const d = new Date(2026, m, 16);
+    tx.push({ date: d, time: '13:20', amount: 99, type: 'debit', narration: 'Payment to SAMPLE MEDIA SERVICES' });
+    tx.push({ date: d, time: '13:22', amount: 365, type: 'debit', narration: 'Payment to SAMPLE MEDIA SERVICES' });
+    tx.push({
+      date: new Date(2026, m, 20),
+      time: '10:05',
+      amount: 2500,
+      type: 'debit',
+      narration: 'Loan Installment Paid 0000XX0000',
+    });
+    tx.push({
+      date: new Date(2026, m, 5),
+      time: '09:00',
+      amount: 50,
+      type: 'debit',
+      narration: 'Paid to RAMESH TEA STALL',
+    });
+    tx.push({
+      date: new Date(2026, m, 6),
+      time: '09:00',
+      amount: 50,
+      type: 'debit',
+      narration: 'Paid to RAMESH TEA STALL',
+    });
+  }
+  const s = computeStats(tx);
+  assert.deepEqual(
+    s.subs.map((x) => x.price).sort((a, b) => a - b),
+    [99, 365]
+  );
+  assert.ok(!s.subs.some((x) => /loan/i.test(x.name)), 'no loan in subscriptions');
+});

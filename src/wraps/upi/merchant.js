@@ -12,9 +12,12 @@ const BRANDS = [
   ['DMart', /dmart|avenue supermarts/, 'shopping'],
   ['JioMart', /jiomart|reliance retail|reliance smart/, 'shopping'],
   ['Zudio', /zudio/, 'shopping'],
+  ['Westside', /westside|trent limited/, 'shopping'],
+  ['Ratnadeep', /ratnadeep/, 'shopping'],
   ['Decathlon', /decathlon/, 'shopping'],
   ['IKEA', /ikea/, 'shopping'],
-  ["McDonald's", /mcdonald|hardcastle|westlife/, 'eatout'],
+  ["McDonald's", /mc ?donald|hardcastle|westlife/, 'eatout'],
+  ['Subway', /\bsubway\b/, 'eatout'],
   ["Domino's", /domino|jubilant/, 'eatout'],
   ['KFC', /\bkfc\b|devyani/, 'eatout'],
   ['Burger King', /burger king|restaurant brands asia/, 'eatout'],
@@ -32,9 +35,13 @@ const BRANDS = [
   ['IRCTC', /irctc/, 'travel'],
   ['IndiGo', /indigo|interglobe/, 'travel'],
   ['FASTag', /fastag/, 'travel'],
+  ['Airbnb', /airbnb/, 'travel'],
   ['Netflix', /netflix/, 'fun'],
   ['Spotify', /spotify/, 'fun'],
   ['BookMyShow', /bookmyshow|bigtree/, 'fun'],
+  ['PVR INOX', /\bpvr\b|\binox\b/, 'fun'],
+  ['Cinepolis', /cinepolis/, 'fun'],
+  ['Prime Video', /prime video/, 'fun'],
   ['YouTube', /youtube|google play/, 'fun'],
   ['Hotstar', /hotstar|jiocinema|jiostar|novi digital/, 'fun'],
   ['Starbucks', /starbucks|tata starbucks/, 'coffee'],
@@ -44,6 +51,7 @@ const BRANDS = [
   ['Chai Point', /chai ?point|mountain trail/, 'chai'],
   ['Jio', /\bjio\b|reliance jio/, 'bills'],
   ['Airtel', /airtel/, 'bills'],
+  ['Tata Play', /tata play|tata sky/, 'bills'],
   ['Vi', /vodafone idea|vodafone/, 'bills'],
   ['BESCOM', /bescom/, 'bills'],
   ['Electricity', /electricity|power|tneb|msedcl|tata power/, 'bills'],
@@ -55,6 +63,8 @@ const BRANDS = [
   ['Pharmacy', /pharmacy|medplus|apollo|1mg|netmeds|pharmeasy/, 'health'],
   ['Petrol', /petrol|fuel|filling station|hpcl|bpcl|indian oil|iocl|shell/, 'travel'],
   ['ATM cash', /\batm\b|cash wdl|nwd|cash withdrawal/, 'cash'],
+  // A loan instalment: never a subscription, a shop on a share card, or a joke.
+  ['Loan EMI', /loan install|loan repay|\bemi\b/, 'loan'],
 ];
 
 const CHAI = /\b(tea|chai|chaa|tapri|tea stall|tea point|chai wala|chaiwala|chaayos)\b/;
@@ -119,6 +129,12 @@ function titleCase(s) {
     .trim();
 }
 
+// Statement lines can run on into the next line's "Transaction ID ..." or
+// "UTR No. ...", and some names arrive URL-encoded (SAMPLE20MEDIA = SAMPLE MEDIA).
+function cleanNarration(narration) {
+  return narration.replace(/\s+(transaction id|utr no|upi ref)\b.*$/i, '').replace(/(?<=[A-Za-z])20(?=[A-Za-z])/g, ' ');
+}
+
 function pickName(narration) {
   const up = narration.toUpperCase();
 
@@ -156,9 +172,9 @@ const BUSINESS =
 export function merchantOf(narration) {
   const lower = narration.toLowerCase();
   for (const [name, re, category] of BRANDS) {
-    if (re.test(lower)) return { name, category, shop: true };
+    if (re.test(lower)) return { name, category, shop: category !== 'loan' };
   }
-  const raw = pickName(narration);
+  const raw = pickName(cleanNarration(narration));
   const name = titleCase(raw).slice(0, 32) || 'Other';
   const ln = name.toLowerCase();
   let category = 'other';
