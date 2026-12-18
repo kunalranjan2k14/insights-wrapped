@@ -31,7 +31,7 @@ import {
   clearScreenTimers,
 } from '../../core/ui.js';
 import { playStory } from '../../core/story.js';
-import { SITE_URL, REPO_URL } from '../../core/site.js';
+import { SITE_URL, REPO_URL, STATS_URL } from '../../core/site.js';
 
 const LOADING_STEPS = ['Finding every payment…', 'Recognising merchants…', 'Counting the chai…', 'Almost there…'];
 
@@ -167,7 +167,7 @@ export function mount(error) {
         </details>
       </section>
 
-      <p class="footer">Made by <a href="https://kunalranjan2k14.github.io/" target="_blank" rel="noopener">Kunal Ranjan</a> with contributions from <a href="https://archismandinda.github.io/" target="_blank" rel="noopener">Archisman Dinda</a>. Not affiliated with NPCI or any bank or app.</p>
+      <p class="footer">Made by <a href="https://kunalranjan2k14.github.io/" target="_blank" rel="noopener">Kunal Ranjan</a> with contributions from <a href="https://archismandinda.github.io/" target="_blank" rel="noopener">Archisman Dinda</a>. Not affiliated with NPCI or any bank or app. Our visitor numbers are public: <a href="${STATS_URL}" target="_blank" rel="noopener">see them live</a>.</p>
     </main>`;
 
   if (error) feel('error');

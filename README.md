@@ -2,6 +2,8 @@
 
 **Your year in UPI, roasted.** Drop in a PhonePe, Google Pay, Paytm or bank statement and get your year as Spotify Wrapped-style stories: your money clock, your chai index, your #1, your streak, and your UPI personality. All of it is made on your phone. Nothing is uploaded.
 
+[![Visitors](https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fkunalranjan.goatcounter.com%2Fcounter%2FTOTAL.json&query=%24.count&label=visitors&color=ff3d7f)](https://kunalranjan.goatcounter.com)
+
 **Try it:** [kunalranjan2k14.github.io/insights-wrapped](https://kunalranjan2k14.github.io/insights-wrapped/). Tap _Try with sample data_ if you don't have a statement handy.
 
 ![Five screens from UPI Wrapped: the home page, a year-long payment heatmap, a this-or-that game, badges, and the final share card](docs/images/screens.png)
@@ -39,7 +41,7 @@ A promise in a privacy policy is a sentence. Here it is enforced by the browser,
 | **Nothing stored**         | No cookies, no localStorage. Closing the tab drops the data.                                                                                                       |
 | **Tested on every change** | The browser tests try to leak data by `fetch`, beacon and image, check that every attempt is blocked, and check that no request leaves the site during a full run. |
 
-The only outside request is a page-view counter (GoatCounter) whose address is fixed in the HTML and carries no statement data.
+The only outside request is a page-view counter (GoatCounter) whose address is fixed in the HTML and carries no statement data. Its numbers are public: [see them live](https://kunalranjan.goatcounter.com).
 
 ## How it works
 
