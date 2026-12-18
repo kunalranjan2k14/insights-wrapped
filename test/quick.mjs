@@ -627,3 +627,23 @@ test('His report: the share card keeps 4 boxes and nothing overlaps', async () =
 test('His call: "Your usual" is gone (it repeated the race for #1)', () => {
   assert.ok(!buildCards(computeStats(sampleTransactions(2025))).some((c) => c.id === 'usual'));
 });
+
+test('His call: a sound and a vibration for every interaction, sound on by default', async () => {
+  const fx = await import('../src/core/fx.js');
+  assert.equal(fx.isSoundOn(), true);
+  const { readFileSync } = await import('node:fs');
+  const used = new Set();
+  for (const f of ['src/core/story.js', 'src/core/fx.js', 'src/wraps/upi/games.js', 'src/wraps/upi/index.js']) {
+    const src = readFileSync(new URL(`../${f}`, import.meta.url), 'utf8');
+    for (const m of src.matchAll(/feel\('([a-z]+)'\)/g)) used.add(m[1]);
+    for (const m of src.matchAll(/'(right|close|wrong|rewind|open|next|back|start|roast|nice)'/g)) used.add(m[1]);
+  }
+  for (const k of used) {
+    assert.ok(fx.SOUNDS[k], `a sound for "${k}"`);
+    assert.ok(fx.BUZZ[k], `a vibration for "${k}"`);
+  }
+  // Right, wrong and close each sound and feel different.
+  assert.notDeepEqual(fx.BUZZ.right, fx.BUZZ.wrong);
+  assert.notEqual(fx.SOUNDS.right, fx.SOUNDS.wrong);
+  assert.ok(used.size >= 18, `${used.size} kinds in use`);
+});

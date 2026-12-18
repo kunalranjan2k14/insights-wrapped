@@ -1,4 +1,5 @@
 import { icon } from './icons.js';
+import { feel } from '../../core/fx.js';
 // UPI Wrapped: the home screen, reading statements, and starting the story.
 import { parseStatement, PasswordNeeded, UnsupportedFile } from './parse/index.js';
 import { computeStats, PERSONAS, DEFAULT_PERSONA } from './stats.js';
@@ -153,18 +154,26 @@ export function mount(error) {
       <p class="footer">Made by <a href="https://kunalranjan2k14.github.io/" target="_blank" rel="noopener">Kunal Ranjan</a> with contributions from <a href="https://archismandinda.github.io/" target="_blank" rel="noopener">Archisman Dinda</a>. Not affiliated with NPCI or any bank or app.</p>
     </main>`;
 
+  if (error) feel('error');
   app.querySelector('#file').addEventListener('change', (ev) => {
     const files = [...ev.target.files];
     ev.target.value = '';
-    if (files.length) handleFiles(files);
+    if (files.length) {
+      feel('pop');
+      handleFiles(files);
+    }
   });
-  const sample = () => start(sampleTransactions(), true);
+  const sample = () => {
+    feel('pop');
+    start(sampleTransactions(), true);
+  };
   app.querySelector('#sample').addEventListener('click', sample);
   app.querySelector('#sample-after-error')?.addEventListener('click', sample);
 
   app.querySelectorAll('[data-mode]').forEach((b) =>
     b.addEventListener('click', () => {
       mode = b.dataset.mode;
+      feel(mode);
       app.querySelectorAll('[data-mode]').forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
     })
   );
@@ -178,6 +187,7 @@ export function mount(error) {
   app.querySelectorAll('[data-persona]').forEach((b) =>
     b.addEventListener('click', () => {
       guess = guess === b.dataset.persona ? null : b.dataset.persona;
+      feel('pop');
       app
         .querySelectorAll('[data-persona]')
         .forEach((x) => x.setAttribute('aria-pressed', String(x.dataset.persona === guess)));
@@ -212,8 +222,15 @@ export function mount(error) {
     if (!tick) return;
     tick.setAttribute('aria-pressed', String(tick.getAttribute('aria-pressed') !== 'true'));
     progress();
+    // All three ticked: a chime. Otherwise a pop.
+    feel(steps.querySelectorAll('[aria-pressed="true"]').length === 3 ? 'right' : 'pop');
   });
-  app.querySelectorAll('[data-guide]').forEach((b) => b.addEventListener('click', () => showGuide(b.dataset.guide)));
+  app.querySelectorAll('[data-guide]').forEach((b) =>
+    b.addEventListener('click', () => {
+      feel('pop');
+      showGuide(b.dataset.guide);
+    })
+  );
   showGuide('phonepe');
 
   // Entrance: headline words pop in, the rest after.
@@ -262,13 +279,17 @@ function playableDeck(deck) {
     if (Math.abs(dx) > 60) {
       // Throw it off the side, then slide it to the back of the deck.
       card.style.transform = `translateX(${dx > 0 ? 420 : -420}px) rotate(${dx > 0 ? 30 : -30}deg)`;
+      feel('throw');
       setTimeout(() => {
         card.style.transform = '';
         next();
       }, 220);
     } else {
       card.style.transform = '';
-      if (Math.abs(dx) < 8 && Math.abs(dy) < 8) card.classList.toggle('flipped');
+      if (Math.abs(dx) < 8 && Math.abs(dy) < 8) {
+        card.classList.toggle('flipped');
+        feel('flip');
+      }
     }
   };
   deck.addEventListener('pointerup', end);
@@ -360,6 +381,7 @@ function askPassword(fileName, wrong) {
         <button class="btn btn-ghost btn-small" type="button" data-skip>Skip this file</button>
       </form>`;
     document.body.appendChild(wrap);
+    if (wrong) feel('error');
     const form = wrap.querySelector('form');
     const done = (value) => {
       wrap.remove();
@@ -367,6 +389,7 @@ function askPassword(fileName, wrong) {
     };
     form.addEventListener('submit', (ev) => {
       ev.preventDefault();
+      feel('pop');
       done(form.pw.value);
     });
     wrap.querySelector('[data-skip]').addEventListener('click', () => done(null));

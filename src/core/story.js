@@ -22,7 +22,7 @@
 
 import { num } from './format.js';
 import { app, CLOSE, AURORA, reduced, replay, revealText, showToast, clearScreenTimers } from './ui.js';
-import { moneyRain, clearFx, sfx, buzz, setSound, isSoundOn } from './fx.js';
+import { moneyRain, clearFx, feel, setSound, isSoundOn } from './fx.js';
 
 const SPEAKER = `<svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9h4l5-4v14l-5-4H4z" fill="currentColor"/><path class="waves" d="M16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round"/><path class="mute" d="M16 9l6 6M22 9l-6 6" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>`;
 
@@ -67,6 +67,10 @@ export function playStory(opts) {
     },
     true
   );
+  // Sliders tick as they move, like a dial.
+  stage.addEventListener('input', (ev) => {
+    if (ev.target.matches('input[type=range]')) feel('tick');
+  });
   stage.addEventListener('pointerdown', (ev) => {
     inGame = !!ev.target.closest('[data-interactive], input');
     startX = ev.clientX;
@@ -94,15 +98,20 @@ export function playStory(opts) {
     movedAt = performance.now();
     go(story.index + (ev.clientX - rect.left < rect.width / 3 ? -1 : 1));
   });
-  app.querySelector('.close').addEventListener('click', exit);
+  app.querySelector('.close').addEventListener('click', () => {
+    feel('shut');
+    exit();
+  });
   const soundBtn = app.querySelector('.sound');
   soundBtn.addEventListener('click', () => {
     setSound(!isSoundOn());
     soundBtn.setAttribute('aria-pressed', String(isSoundOn()));
-    sfx('card');
+    feel('pop');
   });
   stage.addEventListener('click', (ev) => {
     const act = ev.target.closest('[data-act]')?.dataset.act;
+    if (act) feel({ restart: 'rewind', zoom: 'open' }[act] || 'pop');
+    if (ev.target.closest('[data-whatsapp], .card-wa')) feel('pop');
     if (act === 'share') share();
     if (act === 'share-card') shareCard(story.index);
     if (act === 'save') save();
@@ -139,6 +148,7 @@ document.addEventListener('keydown', (ev) => {
 function go(i) {
   if (!story || i < 0 || i >= story.count || i === story.index) return;
   const back = i < story.index;
+  const first = story.index < 0;
   story.index = i;
   const cards = app.querySelectorAll('.card');
   cards.forEach((c, k) => {
@@ -160,7 +170,7 @@ function go(i) {
     c.mount(cards[i], { countUp: () => countUp(cards[i], true) });
   }
   countUp(cards[i]);
-  celebrate(i);
+  celebrate(i, first ? 'start' : back ? 'back' : 'next');
 }
 
 // "Share" (the card as an image) and "WhatsApp" (a line of text and the link:
@@ -174,15 +184,14 @@ function cardShares(spec, opts) {
 }
 
 // Sound, buzz and falling things for the card that just arrived.
-function celebrate(i) {
+function celebrate(i, how) {
   const stage = app.querySelector('.stage');
   clearFx(stage);
-  sfx('card');
-  buzz(8);
+  feel(how);
   const c = story.opts.cards[i];
   if (c.fx === 'rain') {
     moneyRain(stage);
-    sfx('coins');
+    setTimeout(() => feel('coins'), 250);
   }
 }
 
@@ -217,8 +226,14 @@ function countUp(card, release) {
   const tick = (t) => {
     const p = Math.min(1, (t - t0) / 1100);
     el.textContent = fmt(to * (1 - Math.pow(1 - p, 3)));
-    if (p < 1 && card.classList.contains('active')) requestAnimationFrame(tick);
-    else el.textContent = fmt(to);
+    if (p < 1 && card.classList.contains('active')) {
+      // The digits rattle like a counter, slowing as the number settles.
+      if (p < 0.85) feel('tick');
+      requestAnimationFrame(tick);
+    } else {
+      el.textContent = fmt(to);
+      if (card.classList.contains('active')) feel('reveal');
+    }
   };
   requestAnimationFrame(tick);
 }
@@ -245,6 +260,7 @@ function zoom() {
   big.tabIndex = -1;
   big.innerHTML = `<img src="${story.shareUrl}" alt="Your shareable card, full size" /><p>Tap anywhere to close</p>`;
   big.addEventListener('click', () => {
+    feel('shut');
     big.remove();
     back?.focus?.();
   });

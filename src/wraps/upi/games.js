@@ -3,7 +3,10 @@ import { icon } from './icons.js';
 // the card (wrapped in [data-interactive] so taps don't skip the card) plus a
 // mount(el) that wires it up the first time the card is shown.
 import { num, plural, month, rupees, escapeHtml as e } from '../../core/format.js';
-import { sfx, buzz, reduced, spin, confetti } from '../../core/fx.js';
+import { feel, reduced, spin, confetti } from '../../core/fx.js';
+
+// How a guess feels: a chime when close, a friendly bwomp when far off.
+const scoreFeel = (score) => feel(score >= 80 ? 'right' : score >= 60 ? 'close' : 'wrong');
 
 // Show something that waited for an answer, at once: its arrival animation
 // was timed from when the card opened, which may be seconds ago.
@@ -55,8 +58,7 @@ export function mountGuess(el, s, { countUp }) {
     box.replaceWith(p);
     el.querySelector('.big').removeAttribute('aria-label');
     countUp();
-    sfx('tada');
-    buzz(20);
+    scoreFeel(score);
   });
 }
 
@@ -74,7 +76,7 @@ export function mountScratch(card) {
   const done = () => {
     big.removeAttribute('aria-hidden');
     card.classList.add('scratched');
-    sfx('coins');
+    feel('coins');
   };
   wrap.querySelector('.scratch-skip').addEventListener('click', done);
   const w = wrap.offsetWidth;
@@ -111,6 +113,7 @@ export function mountScratch(card) {
     g.beginPath();
     g.arc(x, y, 26, 0, Math.PI * 2);
     g.fill();
+    feel('scratch');
     if (++strokes % 8 === 0) check();
   };
   // Done once half the cover is gone (sampled on a coarse grid).
@@ -241,7 +244,7 @@ export function mountHeatmap(card, s) {
       .join(', ');
     const more = d.places.length > 3 ? ` and ${plural(d.places.length - 3, 'more place')}` : '';
     out.textContent = `${when}: ${plural(d.count, 'payment')}. ${where}${more}.`;
-    sfx('card');
+    feel('pop');
   });
 }
 
@@ -339,14 +342,14 @@ export function mountRace(card, s, onDone) {
     addScore(card, rank === 0 ? 100 : 0);
     card.querySelector('.race-verdict').textContent =
       rank === 0 ? 'Your pick won. Called it.' : `Your pick came ${ordinal(rank + 1)}. Never bet on a race.`;
-    sfx(rank === 0 ? 'tada' : 'card');
-    buzz(rank === 0 ? [20, 40, 20] : 60);
+    feel(rank === 0 ? 'win' : 'wrong');
     onDone?.();
   };
   const go = (pick) => {
     if (race.classList.contains('running') || race.classList.contains('done')) return;
     lanes[pick].classList.add('picked');
     lanes.forEach((l) => l.setAttribute('aria-disabled', 'true'));
+    feel('go');
     if (reduced()) return finish(pick);
     race.classList.add('running');
     let k = 0;
@@ -357,12 +360,11 @@ export function mountRace(card, s, onDone) {
       if (k >= last || !card.classList.contains('active')) return finish(pick);
       k++;
       show(k);
-      sfx('spin');
       const c = calls.get(k);
       if (c) {
         callout.textContent = `${c.who} overtakes ${c.over}!`;
-        buzz(15);
-      }
+        feel('overtake');
+      } else feel('tick');
       setTimeout(tick, 330);
     };
     setTimeout(tick, 400);
@@ -412,8 +414,7 @@ export function mountVersus(card, pair) {
         pick === win
           ? 'Correct. You know exactly who you are.'
           : `Nope. ${pair[win][0]} won, ${num(pair[win][1])} to ${num(pair[1 - win][1])}.`;
-      sfx(pick === win ? 'tada' : 'card');
-      buzz(pick === win ? [20, 40, 20] : 60);
+      feel(pick === win ? 'right' : 'wrong');
       addScore(card, pick === win ? 100 : 0);
       unhide(card.querySelector('.quiz'));
     })
@@ -454,8 +455,7 @@ export function mountPour(card, { countUp }) {
   const pourOne = () => {
     cups[k++].classList.add('full');
     tickUp();
-    sfx('spin');
-    if (k % 5 === 0) buzz(6);
+    feel('tick');
     if (k >= cups.length) {
       stop();
       btn.textContent = 'All poured. Cheers.';
@@ -505,8 +505,7 @@ export function mountQuiz(card, { answer, verdict, onAnswer }) {
       });
       box.querySelector('.quiz-verdict').textContent = verdict(right);
       addScore(card, right ? 100 : 0);
-      sfx(right ? 'tada' : 'card');
-      buzz(right ? [20, 40, 20] : 60);
+      feel(right ? 'right' : 'wrong');
       onAnswer?.(right);
     })
   );
@@ -587,8 +586,7 @@ export function mountClock(card, s) {
     box.replaceWith(p);
     card.querySelector('.clock').classList.remove('waiting');
     card.querySelectorAll('.after-guess').forEach(unhide);
-    sfx(d <= 2 ? 'tada' : 'card');
-    buzz(20);
+    feel(d === 0 ? 'right' : d <= 2 ? 'close' : 'wrong');
   });
 }
 
@@ -624,13 +622,11 @@ export function mountStars(card, { countUp }) {
       b.setAttribute('aria-disabled', 'true');
       caught++;
       card.querySelector('.catch-n').textContent = `${caught} of ${stars.length}`;
-      sfx('spin');
-      buzz(10);
       if (caught === stars.length) {
         card.querySelector('.catch-q').textContent = 'Night owl confirmed.';
         countUp();
-        sfx('tada');
-      }
+        feel('win');
+      } else feel('star');
     })
   );
 }
@@ -656,8 +652,7 @@ export function mountReel(card, names) {
     // Landed: give back the room kept for the longest name.
     el.style.minHeight = '';
     confetti(card.closest('.stage'));
-    sfx('tada');
-    buzz([30, 40, 70]);
+    feel('win');
   };
   if (reduced()) {
     btn.remove();
@@ -692,7 +687,7 @@ export function mountReel(card, names) {
   const loop = setInterval(() => {
     if (!card.isConnected || !card.classList.contains('active')) return stop();
     el.textContent = names[k++ % names.length];
-    sfx('spin');
+    feel('tick');
   }, 90);
   // Nobody gets stuck: it stops by itself after a few seconds.
   const auto = setTimeout(stop, 6000);
@@ -752,8 +747,7 @@ export function mountCountGuess(card, count) {
     p.textContent = `You guessed ${num(guess)}. It was ${num(count)}. Self-awareness: ${score}%.`;
     box.replaceWith(p);
     card.querySelectorAll('[data-after-count]').forEach(unhide);
-    sfx(score >= 60 ? 'tada' : 'card');
-    buzz(20);
+    scoreFeel(score);
   });
 }
 
@@ -777,8 +771,7 @@ export function mountBadges(card, all) {
       const got = btn.classList.contains('got');
       card.querySelectorAll('.badge').forEach((x) => x.classList.toggle('picked', x === btn));
       why.textContent = got ? `${b.name}: ${b.why}.` : `Locked. ${b.name}: ${b.why}.`;
-      sfx(got ? 'coins' : 'card');
-      buzz(15);
+      feel(got ? 'coins' : 'locked');
     })
   );
 }

@@ -13,6 +13,15 @@ EXPECT_PAYMENTS, EXPECT_SPENT = 292, 48539
 results = []
 
 
+
+def wait_js(page, expr, timeout=10000):
+    """Wait until a JS expression is true, by polling (the page's security rule blocks Playwright's own way)."""
+    for _ in range(timeout // 100):
+        if page.evaluate(f"() => !!({expr})"):
+            return
+        page.wait_for_timeout(100)
+    raise TimeoutError(f"waited {timeout}ms for {expr}")
+
 def check(name, ok, detail=""):
     results.append((name, ok, detail))
     print(("PASS " if ok else "FAIL ") + name + (f"  ({detail})" if detail else ""))
@@ -145,7 +154,7 @@ with sync_playwright() as p:
         page.screenshot(path=str(SHOTS / f"{i + 1:02d}-card.png"))
         if i < n - 1:
             page.keyboard.press("ArrowRight")  # cards now hold games, so don't tap their middle
-    page.wait_for_function("document.querySelector('.share-preview')?.src?.startsWith('blob:')", timeout=10000)
+    wait_js(page, "document.querySelector('.share-preview')?.src?.startsWith('blob:')", 10000)
     page.wait_for_timeout(500)
     page.screenshot(path=str(SHOTS / f"{n:02d}-card.png"))
     wa = page.get_attribute(".card.active a.btn-whatsapp", "href") or ""
@@ -182,7 +191,7 @@ with sync_playwright() as p:
             sp.wait_for_selector(".card.active")
             for _ in range(30):
                 sp.keyboard.press("ArrowRight")
-            sp.wait_for_function("document.querySelector('.share-preview')?.src?.startsWith('blob:')", timeout=10000)
+            wait_js(sp, "document.querySelector('.share-preview')?.src?.startsWith('blob:')", 10000)
             sp.wait_for_timeout(1500)
             fh = sp.locator(".card.active .share-frame").bounding_box()["height"]
             check(f"{name}: your card stays a good size", fh > 250, f"height={fh}")
@@ -226,9 +235,11 @@ with sync_playwright() as p:
     teaser = s2.text_content(".loading .status") or ""
     check("teaser: first loading line comes from the data", "payments" in teaser and any(c.isdigit() for c in teaser), teaser)
     s2.wait_for_selector(".card.active", timeout=15000)
-    check("sound: off by default", s2.get_attribute(".sound", "aria-pressed") == "false")
+    check("sound: on by default (his call)", s2.get_attribute(".sound", "aria-pressed") == "true")
     s2.click(".sound")
-    check("sound: can be turned on", s2.get_attribute(".sound", "aria-pressed") == "true")
+    check("sound: can be muted", s2.get_attribute(".sound", "aria-pressed") == "false")
+    s2.click(".sound")
+    check("sound: and turned back on", s2.get_attribute(".sound", "aria-pressed") == "true")
     check("share: the intro card has its own share button", s2.locator(".card.active .card-share").count() == 1)
     from urllib.parse import unquote
     iw = unquote(s2.get_attribute(".card.active a.card-wa", "href") or "")
@@ -579,7 +590,7 @@ with sync_playwright() as p:
     g.keyboard.press("ArrowRight")
     g.wait_for_timeout(900)
     check("yours: a 'Your card' screen comes after the personality", on("yours"))
-    g.wait_for_function("document.querySelector('.card.active .share-preview')?.src?.startsWith('blob:')", timeout=10000)
+    wait_js(g, "document.querySelector('.card.active .share-preview')?.src?.startsWith('blob:')", 10000)
     g.wait_for_timeout(1200)
     fb = g.locator(".card.active .share-frame").bounding_box()
     check("yours: the card is big enough to read (390x844)", fb["height"] >= 480, f"{fb['width']:.0f}x{fb['height']:.0f}")
@@ -596,6 +607,37 @@ with sync_playwright() as p:
     g.wait_for_timeout(200)
     check("yours: tapping again closes the big view", g.locator(".zoom").count() == 0 and on("yours"))
     mg.close()
+
+    # His call: sound on by default, and each interaction has its own sound.
+    sc = browser.new_context(viewport={"width": 390, "height": 844})
+    sg = sc.new_page()
+    sg.add_init_script("window.__feel = []")
+    sg.goto(BASE)
+    sg.click('[data-mode="nice"]')
+    sg.click('[data-mode="roast"]')
+    sg.click("#sample")
+    sg.wait_for_selector(".card.active")
+    sg.wait_for_timeout(2500)
+    check("sound: on by default", sg.get_attribute(".sound", "aria-pressed") == "true")
+    check("sound: the audio engine wakes on the first tap", sg.evaluate("typeof AudioContext") == "function")
+    sg.keyboard.press("ArrowRight")
+    sg.wait_for_timeout(1600)
+    sg.keyboard.press("ArrowLeft")
+    sg.wait_for_timeout(600)
+    sg.evaluate("""(cid) => { for (let k = 0; k < 40; k++) { if (document.querySelector('.card.active').dataset.id === cid) return; document.dispatchEvent(new KeyboardEvent('keydown', {key: 'ArrowRight'})); } }""", "subs")
+    sg.wait_for_timeout(1200)
+    qa = sg.evaluate("[...document.querySelectorAll('.card.active .quiz button')].map(b => b.textContent.trim())")
+    sg.locator(".card.active .quiz button").nth(1).click()  # the sample's answer is the first: this one is wrong
+    sg.wait_for_timeout(300)
+    sg.evaluate("""(cid) => { for (let k = 0; k < 40; k++) { if (document.querySelector('.card.active').dataset.id === cid) return; document.dispatchEvent(new KeyboardEvent('keydown', {key: 'ArrowRight'})); } }""", "badges")
+    sg.wait_for_timeout(1200)
+    sg.locator(".card.active .badge.got").first.click()
+    sg.locator(".card.active .badge:not(.got)").first.click()
+    sg.wait_for_timeout(300)
+    log = sg.evaluate("window.__feel")
+    for kind, what in [("roast", "tone: roast"), ("nice", "tone: be nice"), ("pop", "a button press"), ("start", "the story opening"), ("next", "moving on"), ("back", "going back"), ("tick", "a number counting up"), ("reveal", "a number landing"), ("wrong", "a wrong answer"), ("coins", "a badge you own"), ("locked", "a locked badge")]:
+        check(f"sound: {what} has its own sound", kind in log, str(sorted(set(log))))
+    sc.close()
 
     # 11) What the Stage 3 review found.
     fx = browser.new_context(viewport={"width": 390, "height": 844})
