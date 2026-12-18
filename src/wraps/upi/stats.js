@@ -121,22 +121,6 @@ export function computeStats(txns) {
   // Stage 4: the extra cards, badges and personalities.
   const named = (t) => t.name !== 'Other' && t.name !== 'UPI payment';
 
-  // Your usual: the same amount at the same place, over and over.
-  const pairs = new Map();
-  for (const t of out.filter(named)) {
-    const k = `${t.name}|${Math.round(t.amount)}`;
-    const u = pairs.get(k) || {
-      name: t.name,
-      category: t.category,
-      shop: t.shop,
-      amount: Math.round(t.amount),
-      count: 0,
-    };
-    u.count++;
-    pairs.set(k, u);
-  }
-  const usual = [...pairs.values()].sort((a, b) => b.count - a.count || a.amount - b.amount)[0];
-
   // Streaks: the longest run of days with a payment, and the run still going at the end.
   const dayList = [...perDay.values()]
     .map((d) => new Date(d.date.getFullYear(), d.date.getMonth(), d.date.getDate()))
@@ -274,7 +258,6 @@ export function computeStats(txns) {
     byHour,
     peakHour,
     race,
-    usual,
     streak,
     oneRupee,
     doubleTaps,
@@ -301,38 +284,36 @@ export function computeStats(txns) {
   return stats;
 }
 
-// Badges to collect. Count bars are for a full year and shrink with a shorter
+// Badges to collect. Each badge's id names its icon in icons.js. Count bars are for a full year and shrink with a shorter
 // statement (8 months needs two-thirds as many). {n} is the bar, as shown.
 // Set for a regular user, so a typical year unlocks a handful, not all.
-const yr = (id, icon, name, why, n, value) => ({ id, icon, name, why, n, scale: true, value });
-const fixed = (id, icon, name, why, n, value) => ({ id, icon, name, why, n, scale: false, value });
+const yr = (id, name, why, n, value) => ({ id, name, why, n, scale: true, value });
+const fixed = (id, name, why, n, value) => ({ id, name, why, n, scale: false, value });
 export const BADGES = [
-  yr('chai100', '🍵', 'Chai Century', '{n}+ payments of ₹30 or less', 150, (s) => s.chai.count),
-  fixed('twoam', '⏰', '2 AM Club', '{n}+ payments between 1 and 4 am', 3, (s) =>
+  yr('chai100', 'Chai Century', '{n}+ payments of ₹30 or less', 150, (s) => s.chai.count),
+  fixed('twoam', '2 AM Club', '{n}+ payments between 1 and 4 am', 3, (s) =>
     s.hasTimes ? s.byHour[1] + s.byHour[2] + s.byHour[3] : 0
   ),
-  yr('metro', '🚇', 'Metro Regular', '{n}+ metro rides', 80, (s) => s.metro),
-  fixed('sale', '🛍️', 'Sale Victim', 'A ₹5,000+ order in October or November', 1, (s) => (s.saleSplurge ? 1 : 0)),
-  fixed('subs', '📺', 'Subscription Collector', '{n}+ things on repeat every month', 3, (s) => s.subs.length),
-  yr('delivery', '🛵', 'Delivery Regular', '{n}+ food orders', 120, (s) => s.food.count),
-  yr('quick', '⚡', '10-Minute Addict', '{n}+ quick-commerce orders', 100, (s) => s.quick.count),
-  fixed('owl', '🦉', 'Night Owl', '{n}% of payments after 11 pm', 12, (s) => (s.hasTimes ? s.late.share * 100 : 0)),
-  yr('early', '🌅', 'Early Bird', '{n}+ payments before 8 am', 30, (s) => s.early),
-  yr('streak', '🔥', 'Streak Master', '{n} days in a row with a payment', 30, (s) => s.streak.longest),
-  yr('explorer', '🧭', 'Explorer', 'Paid {n}+ different places', 60, (s) => s.uniqueMerchants),
-  yr('loyal', '💛', 'Loyal Customer', '{n}+ payments to one place', 150, (s) => s.topByCount[0]?.count || 0),
-  fixed('bigday', '🎉', 'Big Day Out', '{n}+ payments in a single day', 10, (s) => s.busiestDay.count),
-  yr('round', '🎯', 'Round Figures', '{n}+ payments of exact hundreds', 40, (s) => s.roundFigures),
-  yr('small', '🪙', 'Small Change', '{n}+ payments of ₹50 or less', 250, (s) => s.small.count),
-  fixed('weekend', '🏖️', 'Weekend Warrior', '{n}% of payments on weekends', 40, (s) => s.weekend * 100),
-  yr('coffee', '☕', 'Coffee Snob', '{n}+ café coffees', 40, (s) => s.coffee),
-  yr('cabs', '🛺', 'Auto Pilot', '{n}+ cab, auto or metro rides', 200, (s) => s.travel.count),
-  yr('treasurer', '🧾', 'Group Treasurer', 'Paid friends {n}+ times', 25, (s) =>
-    s.whom.reduce((n, p) => n + p.paid, 0)
-  ),
-  yr('sip', '📈', 'SIP Sipper', 'Invested in {n}+ different months', 9, (s) => s.investMonths),
-  fixed('onerupee', '🧐', 'One-Coin Mystery', 'A payment of exactly ₹1. Why?', 1, (s) => s.oneRupee),
-  fixed('doubletap', '👆', 'Panic Double Tap', 'The same payment twice within a minute', 1, (s) => s.doubleTaps),
+  yr('metro', 'Metro Regular', '{n}+ metro rides', 80, (s) => s.metro),
+  fixed('sale', 'Sale Victim', 'A ₹5,000+ order in October or November', 1, (s) => (s.saleSplurge ? 1 : 0)),
+  fixed('subs', 'Subscription Collector', '{n}+ things on repeat every month', 3, (s) => s.subs.length),
+  yr('delivery', 'Delivery Regular', '{n}+ food orders', 120, (s) => s.food.count),
+  yr('quick', '10-Minute Addict', '{n}+ quick-commerce orders', 100, (s) => s.quick.count),
+  fixed('owl', 'Night Owl', '{n}% of payments after 11 pm', 12, (s) => (s.hasTimes ? s.late.share * 100 : 0)),
+  yr('early', 'Early Bird', '{n}+ payments before 8 am', 30, (s) => s.early),
+  yr('streak', 'Streak Master', '{n} days in a row with a payment', 30, (s) => s.streak.longest),
+  yr('explorer', 'Explorer', 'Paid {n}+ different places', 60, (s) => s.uniqueMerchants),
+  yr('loyal', 'Loyal Customer', '{n}+ payments to one place', 150, (s) => s.topByCount[0]?.count || 0),
+  fixed('bigday', 'Big Day Out', '{n}+ payments in a single day', 10, (s) => s.busiestDay.count),
+  yr('round', 'Round Figures', '{n}+ payments of exact hundreds', 40, (s) => s.roundFigures),
+  yr('small', 'Small Change', '{n}+ payments of ₹50 or less', 250, (s) => s.small.count),
+  fixed('weekend', 'Weekend Warrior', '{n}% of payments on weekends', 40, (s) => s.weekend * 100),
+  yr('coffee', 'Coffee Snob', '{n}+ café coffees', 40, (s) => s.coffee),
+  yr('cabs', 'Auto Pilot', '{n}+ cab, auto or metro rides', 200, (s) => s.travel.count),
+  yr('treasurer', 'Group Treasurer', 'Paid friends {n}+ times', 25, (s) => s.whom.reduce((n, p) => n + p.paid, 0)),
+  yr('sip', 'SIP Sipper', 'Invested in {n}+ different months', 9, (s) => s.investMonths),
+  fixed('onerupee', 'One-Coin Mystery', 'A payment of exactly ₹1. Why?', 1, (s) => s.oneRupee),
+  fixed('doubletap', 'Panic Double Tap', 'The same payment twice within a minute', 1, (s) => s.doubleTaps),
 ];
 
 // Each badge with its bar for this statement, and whether it's unlocked.
@@ -342,7 +323,6 @@ function badgesFor(s) {
     const need = b.scale ? Math.max(1, Math.round(b.n * f)) : b.n;
     return {
       id: b.id,
-      icon: b.icon,
       name: b.name,
       why: b.why.replace('{n}', need.toLocaleString('en-IN')),
       got: b.value(s) >= need,

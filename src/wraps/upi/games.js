@@ -1,3 +1,4 @@
+import { icon } from './icons.js';
 // Stage 3: small games and charts inside the UPI story. Each game is HTML for
 // the card (wrapped in [data-interactive] so taps don't skip the card) plus a
 // mount(el) that wires it up the first time the card is shown.
@@ -762,8 +763,8 @@ export function badgesHtml(s, all) {
   return `<div class="badges" data-interactive role="group" aria-label="Badges">${all
     .map((b) =>
       got.has(b.id)
-        ? `<button class="badge got" data-badge="${b.id}" aria-label="${e(b.name)}">${b.icon}</button>`
-        : `<button class="badge" data-badge="${b.id}" aria-label="Locked: ${e(b.name)}">🔒</button>`
+        ? `<button class="badge got" data-badge="${b.id}" aria-label="${e(b.name)}">${icon(b.id, 34)}</button>`
+        : `<button class="badge" data-badge="${b.id}" aria-label="Locked: ${e(b.name)}">${icon('lock', 26)}</button>`
     )
     .join('')}</div>
     <p class="badge-why" aria-live="polite">Tap a badge to see what it's for.</p>`;
@@ -775,7 +776,7 @@ export function mountBadges(card, all) {
       const b = all.find((x) => x.id === btn.dataset.badge);
       const got = btn.classList.contains('got');
       card.querySelectorAll('.badge').forEach((x) => x.classList.toggle('picked', x === btn));
-      why.textContent = got ? `${b.icon} ${b.name}: ${b.why}.` : `Locked. ${b.name}: ${b.why}.`;
+      why.textContent = got ? `${b.name}: ${b.why}.` : `Locked. ${b.name}: ${b.why}.`;
       sfx(got ? 'coins' : 'card');
       buzz(15);
     })

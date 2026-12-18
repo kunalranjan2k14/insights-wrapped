@@ -1,3 +1,4 @@
+import { icon } from './icons.js';
 // UPI Wrapped: the home screen, reading statements, and starting the story.
 import { parseStatement, PasswordNeeded, UnsupportedFile } from './parse/index.js';
 import { computeStats, PERSONAS, DEFAULT_PERSONA } from './stats.js';
@@ -102,8 +103,8 @@ export function mount(error) {
         <button class="btn btn-ghost" id="sample">Try with sample data</button>
         <p class="formats">PDF, Excel or CSV from PhonePe, Google Pay, Paytm or your bank.</p>
         <div class="mode" role="group" aria-label="Tone">
-          <button class="mode-btn" data-mode="roast" aria-pressed="${mode === 'roast'}">🔥 Roast me</button>
-          <button class="mode-btn" data-mode="nice" aria-pressed="${mode === 'nice'}">🤗 Be nice</button>
+          <button class="mode-btn" data-mode="roast" aria-pressed="${mode === 'roast'}">${icon('roast', 22)} Roast me</button>
+          <button class="mode-btn" data-mode="nice" aria-pressed="${mode === 'nice'}">${icon('nice', 22)} Be nice</button>
         </div>
       </div>
 

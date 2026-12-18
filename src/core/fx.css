@@ -362,16 +362,22 @@ button.share-frame {
 }
 .share-frame .zoom-hint {
   position: absolute;
-  left: 50%;
-  bottom: 8px;
-  transform: translateX(-50%);
+  right: 10px;
+  bottom: 10px;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
   white-space: nowrap;
-  padding: 4px 9px 2px;
+  padding: 3px 10px 1px 7px;
   border-radius: 999px;
-  background: var(--ink);
-  color: var(--paper);
-  font-size: 12px;
+  border: var(--line);
+  box-shadow: 3px 3px 0 var(--ink);
+  background: var(--paper);
+  color: var(--ink);
+  font-family: var(--body);
+  font-size: 13px;
   font-weight: 800;
+  transform: rotate(-3deg);
 }
 .zoom {
   position: fixed;
@@ -397,4 +403,33 @@ button.share-frame {
   color: var(--paper);
   font-weight: 700;
   font-size: 15px;
+}
+
+/* The last screen: the card fills the room left above the buttons. */
+.card[data-id='yours'] {
+  gap: 10px;
+}
+.card[data-id='yours'] > .share-frame,
+.card[data-id='yours'] > .share-frame:is(*) {
+  order: 0;
+  flex: 1 1 0 !important;
+  flex-shrink: 1 !important;
+  min-height: 0;
+  height: auto;
+  width: auto;
+  max-width: 100%;
+  aspect-ratio: 9 / 16;
+  align-self: center;
+}
+@media (max-height: 700px) {
+  .card[data-id='yours'] > .share-frame {
+    order: 0;
+    flex: 1 1 0 !important;
+    width: auto;
+    height: auto;
+    max-width: 100%;
+  }
+  .card[data-id='yours'] .yours-lead {
+    display: none;
+  }
 }

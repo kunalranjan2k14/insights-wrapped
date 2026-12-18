@@ -1,3 +1,4 @@
+import { icon } from './icons.js';
 import { num, rupees, rupeesFull, day, month, dayYear, escapeHtml as e, plural } from '../../core/format.js';
 import { PERSONAS, DEFAULT_PERSONA } from './stats.js';
 import {
@@ -386,39 +387,7 @@ export function buildCards(s, { guess, isSample, mode = 'roast' } = {}) {
       <p class="lead">${e(day(s.busiestDay.date))}: ${plural(s.busiestDay.count, 'payment')} in one day. ${T('Big day!', 'What were you even doing?')}</p>`,
   });
 
-  if (s.usual && s.usual.count >= 5) {
-    const u = s.usual;
-    const fake = decoy(u.count);
-    cards.push({
-      id: 'usual',
-      mount: (el, { countUp }) =>
-        mountQuiz(el, {
-          answer: u.count > fake ? 0 : 1,
-          verdict: (right) => (right ? 'Right. You know your usual.' : 'Wrong way. Habits are sneaky.'),
-          onAnswer: countUp,
-        }),
-      // A shop or brand is named; a friend's name never leaves the phone. No amount.
-      share: {
-        kicker: 'My usual',
-        big: `${num(u.count)}×`,
-        line: u.shop ? `the same order at ${u.name}` : 'the exact same payment',
-        text: u.shop
-          ? `My usual: the same order at ${u.name}, ${num(u.count)} times this year.`
-          : `I made the exact same UPI payment ${num(u.count)} times this year.`,
-      },
-      aurora: ['#ff3d7f', '#ffd23f', '#fff6e0'],
-      bg: '#00b386',
-      fg: '#fff6e0',
-      accent: '#ffd23f',
-      html: `
-        <p class="kicker">Your usual</p>
-        <p class="big name">${e(rupeesFull(u.amount))} at ${e(u.name === 'Other' ? 'the same place' : u.name)}</p>
-        ${quizHtml(`More or less than ${num(fake)} times?`, ['More', 'Less'])}
-        <p class="big held" data-count="${u.count}">?</p>
-        <p class="lead">times. Same place, same amount. ${T('They know your order.', 'They start making it when they see you.')}</p>`,
-    });
-  }
-
+  // "Your usual" was removed on his call: it repeated the race for #1.
   if (s.subs.length >= 2) {
     const q = numberChoices(s.subs.length);
     const total = s.subs.reduce((n, x) => n + x.total, 0);
@@ -539,7 +508,7 @@ export function buildCards(s, { guess, isSample, mode = 'roast' } = {}) {
       fg: '#1a1033',
       accent: '#ffd23f',
       html: `
-        <div class="deco" style="right:-20px;top:12%;font-size:170px;opacity:.2">🔥</div>
+        <div class="deco" style="right:-20px;top:12%;opacity:.25">${icon('streak', 170)}</div>
         <p class="kicker">${live ? 'Your streak' : 'Your longest streak'}</p>
         ${quizHtml(
           live
@@ -557,7 +526,7 @@ export function buildCards(s, { guess, isSample, mode = 'roast' } = {}) {
   }
 
   if (s.spent >= 1000) {
-    const units = UNITS.map(([what, price, icon]) => [what, Math.floor(s.spent / price), price, icon]).filter(
+    const units = UNITS.map(([what, price, ic]) => [what, Math.floor(s.spent / price), price, ic]).filter(
       ([, k]) => k >= 1
     );
     const [qWhat, qN, qPrice] = units[0];
@@ -587,8 +556,8 @@ export function buildCards(s, { guess, isSample, mode = 'roast' } = {}) {
         ${quizHtml(`How many plates of momos, at ${rupees(qPrice)} a plate?`, q.labels.map(num))}
         <ul class="units" data-after-quiz hidden>${units
           .map(
-            ([what, k, price, icon]) =>
-              `<li><span class="u-icon">${icon}</span><span><b>${num(k)}</b> ${e(what)}<small>at ${e(rupees(price))} each</small></span></li>`
+            ([what, k, price, ic]) =>
+              `<li><span class="u-icon">${icon(ic, 36)}</span><span><b>${num(k)}</b> ${e(what)}<small>at ${e(rupees(price))} each</small></span></li>`
           )
           .join('')}</ul>
         <p class="note" data-after-quiz hidden>${T('Every one of them, well spent.', 'Choose your next year wisely.')}</p>`,
@@ -685,10 +654,26 @@ export function buildCards(s, { guess, isSample, mode = 'roast' } = {}) {
     html: `
       <p class="kicker">Your UPI personality</p>
       <p class="big name sweep persona-name" data-final="${e(s.persona.name)}">${e(s.persona.name)}</p>
-      <button class="btn btn-small reel-stop" data-interactive>✋ Tap to stop the reel</button>
+      <button class="btn btn-small reel-stop" data-interactive>${icon('stop', 20)} Tap to stop the reel</button>
       <p class="lead">${s.trait ? `<b class="trait">…${e(s.trait)}.</b> ` : ''}${e(mode === 'roast' ? s.persona.roast : s.persona.line)}</p>${guessLine(guess, s.persona, isSample)}
       <p class="tally" hidden></p>
-      <button class="share-frame glow" data-act="zoom" data-interactive aria-label="See your card full size"><img class="share-preview" alt="Your shareable card" /><span class="shine"></span><span class="zoom-hint" aria-hidden="true">🔍 Tap to see it big</span></button>
+      <p class="next-hint">Tap for your card →</p>`,
+  });
+
+  // The last screen: the card itself, big, with the ways to share it.
+  cards.push({
+    id: 'yours',
+    aurora: ['#ffd23f', '#ff3d7f', '#4dc3ff'],
+    bg: '#1a1033',
+    fg: '#fff6e0',
+    accent: '#ffd23f',
+    html: `
+      <p class="kicker">Your card</p>
+      <p class="lead yours-lead">${T('Your year on one card. Send it to the group.', 'Your year on one card. Send it before you think twice.')}</p>
+      <button class="share-frame glow" data-act="zoom" data-interactive aria-label="Your card. Tap to zoom in.">
+        <img class="share-preview" alt="Your shareable card" /><span class="shine"></span>
+        <span class="zoom-hint" aria-hidden="true">${icon('zoom', 16)}Tap to zoom</span>
+      </button>
       <div class="share-actions">
         <button class="btn btn-primary glow" data-act="share">Share my card</button>
         <a class="btn btn-whatsapp" data-whatsapp target="_blank" rel="noopener">${WHATSAPP}WhatsApp</a>
@@ -711,9 +696,9 @@ export function buildCards(s, { guess, isSample, mode = 'roast' } = {}) {
 
 // What the money could have been, for the "in other units" card.
 const UNITS = [
-  ['plates of momos', 120, '🥟'],
-  ['movie tickets', 300, '🎬'],
-  ['trips to Goa', 15000, '🏖️'],
+  ['plates of momos', 120, 'momos'],
+  ['movie tickets', 300, 'ticket'],
+  ['trips to Goa', 15000, 'goa'],
 ];
 
 // The real number among a half and a double, in a fixed shuffled order.
@@ -758,7 +743,6 @@ export const ZINGS = {
   food: ['Good food, no washing up. Fair.', 'The delivery guy knows your gate better than your friends do.'],
   late: ['Night owls keep the city running.', 'Nothing good is bought after midnight. You checked anyway.'],
   big: ['Treat yourself, once in a while.', 'The big one. Your bank app remembers.'],
-  usual: ['Comfort is knowing exactly what you want.', 'You could pay this one in your sleep. You probably have.'],
   subs: ['Set it and forget it. Sensible.', 'At least one of these, you forgot you had.'],
   week: ['Everyone has a big week. This was yours.', 'Your bank app still talks about this week.'],
   streak: ['Steady, every single day.', 'Your UPI PIN has never had a day off.'],

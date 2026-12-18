@@ -2028,3 +2028,20 @@ canvas.scratch {
   font-weight: 600;
   opacity: 0.7;
 }
+/* Icons (icons.js): sit on the text line like a letter. */
+.ico {
+  display: inline-block;
+  vertical-align: -0.2em;
+  flex: none;
+}
+.badge .ico {
+  vertical-align: middle;
+}
+/* On the personality reveal: where to go next. */
+.next-hint {
+  margin-top: auto;
+  align-self: center;
+  font-weight: 800;
+  font-size: 15px;
+  opacity: 0.8;
+}

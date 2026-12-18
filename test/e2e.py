@@ -184,8 +184,10 @@ with sync_playwright() as p:
                 sp.keyboard.press("ArrowRight")
             sp.wait_for_function("document.querySelector('.share-preview')?.src?.startsWith('blob:')", timeout=10000)
             sp.wait_for_timeout(1500)
-            fh = sp.locator(".share-frame").bounding_box()["height"]
-            check(f"{name}: share preview keeps its size", fh > 120, f"height={fh}")
+            fh = sp.locator(".card.active .share-frame").bounding_box()["height"]
+            check(f"{name}: your card stays a good size", fh > 250, f"height={fh}")
+            sb2 = sp.evaluate("document.querySelector('.card.active [data-act=share]').getBoundingClientRect().bottom")
+            check(f"{name}: Share my card on screen without scrolling", sb2 <= h, f"bottom={sb2:.0f}")
             sp.click('[data-act="restart"]')
             sp.wait_for_selector("#sample", timeout=5000)
             check(f"{name}: 'Start over' on the last card can be reached and works", True)
@@ -235,7 +237,7 @@ with sync_playwright() as p:
     s2.wait_for_timeout(400)
     mw = unquote(s2.get_attribute(".card.active a.card-wa", "href") or "")
     check("whatsapp: money card shares its month, no amount", "month" in mw and "₹" not in mw, mw)
-    every = s2.evaluate("[...document.querySelectorAll('.card')].filter(c => !c.querySelector('.card-share, [data-act=share]') || !c.querySelector('.card-wa, [data-whatsapp]')).map(c => c.dataset.id)")
+    every = s2.evaluate("[...document.querySelectorAll('.card')].filter(c => c.dataset.id !== 'persona' && (!c.querySelector('.card-share, [data-act=share]') || !c.querySelector('.card-wa, [data-whatsapp]'))).map(c => c.dataset.id)")
     check("share: every card has Share and WhatsApp", not every, f"missing on {every}")
     rupee_pieces = s2.evaluate("[...document.querySelectorAll('.fx-piece')].filter(e => e.textContent.includes('₹')).length")
     check("money rain falls on the money card", rupee_pieces >= 10, f"{rupee_pieces} pieces")
@@ -253,7 +255,7 @@ with sync_playwright() as p:
         const el = document.querySelector('.persona-name');
         new MutationObserver(() => window.__slot.push(el.textContent)).observe(el, { childList: true, characterData: true, subtree: true });
     })()""")
-    s2.evaluate("(() => { for (let k = 0; k < 30; k++) document.dispatchEvent(new KeyboardEvent('keydown', {key: 'ArrowRight'})); })()")
+    s2.evaluate("(() => { for (let k = 0; k < 40; k++) { if (document.querySelector('.card.active').dataset.id === 'persona') return; document.dispatchEvent(new KeyboardEvent('keydown', {key: 'ArrowRight'})); } })()")
     s2.wait_for_timeout(1200)
     s2.click(".card.active .reel-stop")
     s2.wait_for_selector(".persona-name.landed", timeout=6000)
@@ -490,7 +492,7 @@ with sync_playwright() as p:
     check("chai: counter ends on the real count", end == total, f"{end} vs {total}")
 
     # 12) Stage 4: new cards, badges, who owes whom.
-    for cid in ["usual", "subs", "week", "streak", "compare", "whom"]:
+    for cid in ["subs", "week", "streak", "compare", "whom"]:
         check(f"stage 4: {cid} card is in the story", goto_card(cid))
         answer_quiz(cid)
     goto_card("subs")
@@ -519,7 +521,7 @@ with sync_playwright() as p:
     why = g.text_content(".card.active .badge-why").strip()
     check("badges: tapping one says what it's for", ":" in why and "Tap a badge" not in why, why)
     check("badges: still on the card after tapping", on("badges"))
-    check("every card has a tone line", g.locator(".card .zing").count() >= len(ids) - 1)
+    check("every card has a tone line", g.locator(".card .zing").count() >= len(ids) - 2)  # not the last two
 
     # His phone report: tapping to the race card picked a lane by itself, and
     # the leader's bar was drawn shorter than the runner-up's. A fresh page, so
@@ -561,7 +563,7 @@ with sync_playwright() as p:
         ys.append(g.evaluate("document.querySelector('.card.active .reel-stop').getBoundingClientRect().top"))
         g.wait_for_timeout(37)
     check("persona: the stop button stays still while names spin", max(ys) - min(ys) <= 1, f"moved {max(ys) - min(ys):.0f}px")
-    g.click(".card.active .persona-name")
+    g.click(".card.active .persona-name", force=True)  # tap now, while it spins
     g.wait_for_selector(".card.active .persona-name.landed", timeout=5000)
     check("persona: lands on your personality", g.text_content(".card.active .persona-name").strip() == g.get_attribute(".card.active .persona-name", "data-final"))
     check("persona: still on the card after stopping", on("persona"))
@@ -569,21 +571,30 @@ with sync_playwright() as p:
     fits = g.evaluate("""() => { const n = document.querySelector('.card.active .persona-name'); const r = n.getBoundingClientRect(); return r.left >= -1 && r.right <= innerWidth + 1 }""")
     check("persona: the name fits on screen", fits)
     check("persona: shows a second trait", (g.text_content(".card.active .trait") or "").strip().startswith("…with"))
-    # His phone report: the card preview was too small to read. Tap it to see it big.
+    tally = (g.text_content(".card.active .tally") or "").strip()
+    check("persona: total self-awareness across your games", "%" in tally and "games" in tally, tally)
+    check("persona: no small preview on the reveal any more", g.locator(".card.active .share-frame").count() == 0)
+
+    # His call: a last screen that is the card itself, big, with Share right under it.
+    g.keyboard.press("ArrowRight")
+    g.wait_for_timeout(900)
+    check("yours: a 'Your card' screen comes after the personality", on("yours"))
     g.wait_for_function("document.querySelector('.card.active .share-preview')?.src?.startsWith('blob:')", timeout=10000)
+    g.wait_for_timeout(1200)
+    fb = g.locator(".card.active .share-frame").bounding_box()
+    check("yours: the card is big enough to read (390x844)", fb["height"] >= 480, f"{fb['width']:.0f}x{fb['height']:.0f}")
+    btm = g.evaluate("document.querySelector('.card.active .share-actions [data-act=restart]').getBoundingClientRect().bottom")
+    check("yours: Share, WhatsApp, Save and Start over fit without scrolling", btm <= 844, f"bottom={btm:.0f}")
+    check("yours: says you can zoom, in words", "Tap to zoom" in (g.text_content(".card.active .zoom-hint") or ""))
     g.click(".card.active .share-frame")
     g.wait_for_selector(".zoom img", timeout=3000)
     g.wait_for_timeout(500)  # let the opening animation finish
     zw = g.evaluate("document.querySelector('.zoom img').getBoundingClientRect().width")
-    check("persona: tapping the preview shows the card big", zw >= 300, f"width={zw:.0f}")
-    check("persona: still on the card with the big view open", on("persona"))
+    check("yours: tapping the card shows it full size", zw >= 300, f"width={zw:.0f}")
+    check("yours: still on the card with the big view open", on("yours"))
     g.click(".zoom")
     g.wait_for_timeout(200)
-    check("persona: tapping again closes the big view", g.locator(".zoom").count() == 0 and on("persona"))
-    btm = g.evaluate("document.querySelector('.card.active .share-actions [data-act=share]').getBoundingClientRect().bottom")
-    check("persona: Share my card fits on a 390x844 screen without scrolling", btm <= 844, f"bottom={btm:.0f}")
-    tally = (g.text_content(".card.active .tally") or "").strip()
-    check("persona: total self-awareness across your games", "%" in tally and "games" in tally, tally)
+    check("yours: tapping again closes the big view", g.locator(".zoom").count() == 0 and on("yours"))
     mg.close()
 
     # 11) What the Stage 3 review found.

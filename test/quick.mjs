@@ -263,7 +263,7 @@ test("Every card can be shared, never with money amounts or a person's name", ()
   const s = computeStats(sampleTransactions(2025));
   const cards = buildCards(s);
   const byId = Object.fromEntries(cards.map((c) => [c.id, c]));
-  for (const c of cards) if (c.id !== 'persona') assert.ok(c.share, `${c.id} can be shared`);
+  for (const c of cards) if (!['persona', 'yours'].includes(c.id)) assert.ok(c.share, `${c.id} can be shared`);
   for (const c of cards) if (c.share) assert.doesNotMatch(Object.values(c.share).join(' '), /₹/);
   for (const c of cards) if (c.share) assert.ok(c.share.text, `${c.id} needs a WhatsApp message`);
   const person = Array.from({ length: 30 }, (_, i) => ({
@@ -406,10 +406,9 @@ test('this-or-that carries money for the second round', async () => {
   assert.ok(pair.every((p) => typeof p[2] === 'number' && p[2] > 0));
 });
 
-test('Stage 4: usual, subscriptions, biggest week, who owes whom, badges', async () => {
+test('Stage 4: subscriptions, biggest week, who owes whom, badges', async () => {
   const { BADGES } = await import('../src/wraps/upi/stats.js');
   const s = computeStats(sampleTransactions(2025));
-  assert.deepEqual([s.usual.name, s.usual.amount], ['Raghu Tea Stall', 17]);
   assert.equal(s.oneRupee, 1);
   assert.equal(s.doubleTaps, 1);
   assert.deepEqual(
@@ -461,7 +460,7 @@ test('Stage 4: 15 personalities, a second trait, and roast or nice copy on every
   assert.match(s.trait, /^with /);
   const roast = buildCards(s, { mode: 'roast' });
   const nice = buildCards(s, { mode: 'nice' });
-  for (const id of ['usual', 'subs', 'week', 'streak', 'compare', 'whom', 'badges']) {
+  for (const id of ['subs', 'week', 'streak', 'compare', 'whom', 'badges']) {
     assert.ok(
       roast.some((c) => c.id === id),
       `${id} card is in the story`
@@ -598,15 +597,33 @@ test('His call: pick your streak from four lengths, nothing gives it away', () =
   assert.match(c.html, /<p class="lead" data-after-quiz hidden>/);
 });
 
-test('His report: "Make yours" never overlaps the stat tiles on the share card', async () => {
-  const { tileLayout, FOOTER_TOP } = await import('../src/wraps/upi/share.js');
-  const H = 1920;
-  for (const textBottom of [700, 900, 1000, 1100, 1200, 1300]) {
-    const { top, count } = tileLayout(textBottom, H);
-    const rows = count / 2;
-    const bottom = top + rows * 250 + (rows - 1) * 34 + 10; // + the hard shadow
-    assert.ok(bottom <= H - FOOTER_TOP, `text to ${textBottom}: tiles end at ${bottom}`);
+test('His report: the share card keeps 4 boxes and nothing overlaps', async () => {
+  const { shareLayout, shareTiles, monthlyCounts, FOOTER, TILE_H } = await import('../src/wraps/upi/share.js');
+  for (const name of [1, 2]) {
+    for (const roast of [1, 2, 3]) {
+      const L = shareLayout(name, roast);
+      assert.ok(L.tilesTop >= L.bubbleEnd + 20, `tiles under the roast (${name}, ${roast})`);
+      assert.ok(L.gap >= 30, `room between tiles, chart, badges, footer (${name}, ${roast}): ${L.gap}`);
+      assert.ok(L.chart - 32 >= L.tilesEnd + 8 + 20, 'chart under the tiles');
+      assert.ok(L.badges + 128 + 5 < FOOTER, 'badges above "Make yours"');
+    }
   }
-  // Short text keeps both rows.
-  assert.equal(tileLayout(800, H).count, 4);
+  assert.ok(TILE_H >= 150);
+  assert.ok(shareLayout(2, 3).th >= 160, 'tiles stay big enough to read');
+  const s = computeStats(sampleTransactions(2025));
+  assert.equal(shareTiles(s).length, 4);
+  assert.equal(monthlyCounts(s).length, 12);
+  assert.equal(
+    monthlyCounts(s).reduce((a, m) => a + m.count, 0),
+    s.payments
+  );
+  // A one-month statement: still 4 tiles.
+  const june = computeStats(sampleTransactions(2025).filter((t) => t.date.getMonth() === 5));
+  assert.equal(shareTiles(june).length, 4);
+  // No money on the tiles.
+  assert.doesNotMatch(JSON.stringify(shareTiles(s)), /₹/);
+});
+
+test('His call: "Your usual" is gone (it repeated the race for #1)', () => {
+  assert.ok(!buildCards(computeStats(sampleTransactions(2025))).some((c) => c.id === 'usual'));
 });
