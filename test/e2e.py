@@ -659,6 +659,11 @@ with sync_playwright() as p:
     wait_js(g, "!!window.__shared", 3000)
     ctext = g.evaluate("window.__shared.text")
     check("stage5: Challenge a friend sends a link with only the personality", "#vs=" in ctext and "₹" not in ctext, ctext)
+    off = g.evaluate("""() => [...document.querySelectorAll('.card.active .share-icon')].map((a) => {
+      const d = a.querySelector('.disc').getBoundingClientRect(); const r = document.createRange();
+      r.setStart(a.lastChild, 0); r.setEnd(a.lastChild, a.lastChild.length); const t = r.getBoundingClientRect();
+      return Math.abs(d.left + d.width / 2 - (t.left + t.width / 2)); })""")
+    check("His report: each share icon sits centred over its word (VS over Challenge)", max(off) <= 1, str(off))
     check("stage5: the challenge sends no image", not g.evaluate("!!window.__shared.files"))
     vs = ctext.split("#vs=")[1].split()[0]
     mg.close()

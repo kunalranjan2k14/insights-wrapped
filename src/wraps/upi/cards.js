@@ -691,7 +691,7 @@ export function buildCards(s, { guess, isSample, mode = 'roast', friend = null }
         <div class="share-icons">
           <a class="share-icon" data-whatsapp target="_blank" rel="noopener" aria-label="Send on WhatsApp"><span class="disc wa">${WHATSAPP.replace(/20/g, '26')}</span>WhatsApp</a>
           <button class="share-icon" data-act="post-x" aria-label="Post on X"><span class="disc x">${X_ICON}</span>Post on X</button>
-          <button class="share-icon" data-act="challenge" aria-label="Challenge a friend"><span class="disc vs">VS</span>Challenge</button>
+          <button class="share-icon" data-act="challenge" aria-label="Challenge a friend"><span class="disc vs-disc">VS</span>Challenge</button>
           <button class="share-icon" data-act="save" aria-label="Save image"><span class="disc save">${SAVE_ICON}</span>Save</button>
         </div>
         <button class="restart-link" data-act="restart">Start over</button>
