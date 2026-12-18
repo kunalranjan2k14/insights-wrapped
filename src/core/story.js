@@ -187,7 +187,7 @@ function cardShares(spec, opts) {
 function celebrate(i, how) {
   const stage = app.querySelector('.stage');
   clearFx(stage);
-  feel(how);
+  feel(how, i);
   const c = story.opts.cards[i];
   if (c.fx === 'rain') {
     moneyRain(stage);

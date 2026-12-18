@@ -80,7 +80,7 @@ function ctx() {
     master.gain.value = 0.7;
     master.connect(comp).connect(audio.destination);
   }
-  if (audio.state === 'suspended') audio.resume();
+  if (audio.state === 'suspended') audio.resume().catch(() => {});
   return audio;
 }
 
@@ -97,19 +97,49 @@ export function setSound(on) {
 }
 
 // One note: a pitch (optionally gliding to another), a shape, a quick fade.
-function tone(freq, start, length, { type = 'triangle', volume = 0.12, to = null, attack = 0.005 } = {}) {
+// Extras: wobble (vibrato, for cartoon voices and springs) and a soft filter
+// (to round off buzzy shapes into a trombone or kazoo).
+function tone(
+  freq,
+  start,
+  length,
+  { type = 'triangle', volume = 0.12, to = null, attack = 0.005, wobble = 0, rate = 6, filter = 0, hold = 0 } = {}
+) {
   const t = audio.currentTime + start;
   const o = audio.createOscillator();
   const v = audio.createGain();
   o.type = type;
   o.frequency.setValueAtTime(freq, t);
   if (to) o.frequency.exponentialRampToValueAtTime(to, t + length);
+  if (wobble) {
+    const lfo = audio.createOscillator();
+    const depth = audio.createGain();
+    lfo.frequency.value = rate;
+    depth.gain.value = wobble;
+    lfo.connect(depth).connect(o.frequency);
+    lfo.start(t);
+    lfo.stop(t + length + 0.03);
+  }
   v.gain.setValueAtTime(0.0001, t);
   v.gain.exponentialRampToValueAtTime(volume, t + attack);
+  if (hold) v.gain.setValueAtTime(volume, t + hold);
   v.gain.exponentialRampToValueAtTime(0.0001, t + length);
-  o.connect(v).connect(master);
+  let out = o.connect(v);
+  if (filter) {
+    const f = audio.createBiquadFilter();
+    f.type = 'lowpass';
+    f.frequency.value = filter;
+    out = v.connect(f);
+  }
+  out.connect(master);
   o.start(t);
   o.stop(t + length + 0.03);
+}
+
+// A marimba note: a quick wooden knock with a bright overtone.
+function marimba(freq, start, volume = 0.13, length = 0.3) {
+  tone(freq, start, length, { type: 'sine', volume, attack: 0.002 });
+  tone(freq * 4, start, length * 0.25, { type: 'sine', volume: volume * 0.3, attack: 0.002 });
 }
 
 // A bell: a note with a quiet overtone, for chimes.
@@ -140,81 +170,100 @@ function whoosh(start, length, from, to, volume = 0.08) {
 }
 
 // What each moment sounds like, and how it feels in the hand.
+// A happy scale for moving through the story: each card a step higher, so
+// the year sounds like it is building up. (C major pentatonic, two octaves.)
+const SCALE = [523, 587, 659, 784, 880, 1047, 1175, 1319, 1568, 1760];
+const step = (i) => SCALE[Math.abs(i) % SCALE.length];
+
 export const SOUNDS = {
-  // Moving through the story: a soft pluck up, or down for back.
-  next: () => tone(520, 0, 0.09, { to: 780, volume: 0.07 }),
-  back: () => tone(700, 0, 0.09, { to: 470, volume: 0.07 }),
-  // Pressing a button or picking an option: a bubble pop.
-  pop: () => tone(900, 0, 0.07, { type: 'sine', to: 380, volume: 0.12 }),
-  // A slider step, a slot-machine flick, a pour: a tiny click.
-  tick: () => tone(2200, 0, 0.018, { type: 'square', volume: 0.025 }),
+  // Moving on: a marimba note, one step up the scale per card. Back: a step down.
+  next: (i = 0) => marimba(step(i), 0, 0.1),
+  back: (i = 0) => {
+    marimba(step(i + 1), 0, 0.08, 0.18);
+    marimba(step(i), 0.07, 0.08);
+  },
+  // Buttons and picks: a water-drop "bloop".
+  pop: () => tone(380, 0, 0.11, { type: 'sine', to: 1400, volume: 0.16, attack: 0.003 }),
+  // Slider steps, slot reel, counting digits: a woodblock tick.
+  tick: () => tone(1900, 0, 0.025, { type: 'triangle', to: 1300, volume: 0.05, attack: 0.001 }),
   // Scratching the card: a short dry rasp.
   scratch: () => whoosh(0, 0.06, 3500, 2500, 0.05),
-  // Got it right: two bright bell notes going up, with a sparkle.
+  // Right: a marimba "ta-da-ding" run up, with a sparkle on top.
   right: () => {
-    bell(1047, 0, 0.35);
-    bell(1568, 0.09, 0.5);
-    tone(3136, 0.18, 0.12, { type: 'sine', volume: 0.03 });
+    [784, 988, 1175, 1568].forEach((f, k) => marimba(f, k * 0.07, 0.12));
+    [3136, 3951].forEach((f, k) => tone(f, 0.3 + k * 0.05, 0.15, { type: 'sine', volume: 0.03 }));
   },
-  // Close, not exact: one warm bell.
-  close: () => bell(880, 0, 0.45),
-  // Wrong: a soft, friendly "bwomp" down. Teasing, never harsh.
+  // Close: a hopeful "ooh?" that bends up.
+  close: () => {
+    marimba(784, 0, 0.12);
+    tone(988, 0.1, 0.35, { type: 'sine', to: 1175, volume: 0.09, wobble: 8, rate: 7 });
+  },
+  // Wrong: the cartoon sad trombone, "wah wah wah waaah". The roast, in sound.
   wrong: () => {
-    tone(330, 0, 0.16, { type: 'sine', to: 250, volume: 0.13 });
-    tone(250, 0.15, 0.28, { type: 'sine', to: 170, volume: 0.13 });
+    const horn = { type: 'sawtooth', filter: 1100, attack: 0.03 };
+    [392, 370, 349].forEach((f, k) => tone(f, k * 0.24, 0.22, { ...horn, volume: 0.07, hold: 0.15 }));
+    tone(330, 0.72, 0.75, { ...horn, volume: 0.08, hold: 0.5, wobble: 9, rate: 5.5 });
   },
-  // A big number finishing its count: a ding.
-  reveal: () => bell(1319, 0, 0.4, 0.08),
-  // Coins: money rain, a badge you own.
-  coins: () => [1568, 2093, 1760, 2349].forEach((f, k) => tone(f, k * 0.06, 0.14, { type: 'square', volume: 0.03 })),
-  // A locked badge: a dull knock.
-  locked: () => tone(160, 0, 0.12, { type: 'sine', to: 90, volume: 0.15 }),
-  // Catching a shooting star: a quick sparkle up.
-  star: () => [1760, 2349, 3136].forEach((f, k) => tone(f, k * 0.04, 0.1, { type: 'sine', volume: 0.05 })),
-  // Something opening big (zoom) or closing.
-  open: () => whoosh(0, 0.28, 400, 2400),
-  shut: () => whoosh(0, 0.22, 2000, 500),
-  // The race: off they go, and someone takes the lead.
+  // A big number landing: "ding!" with a little glint.
+  reveal: () => {
+    marimba(1568, 0, 0.1, 0.4);
+    tone(3136, 0.04, 0.12, { type: 'sine', volume: 0.025 });
+  },
+  // Money: a cash register "cha-ching".
+  coins: () => {
+    whoosh(0, 0.05, 4000, 6000, 0.08);
+    [2093, 2637].forEach((f, k) => {
+      tone(f, 0.06 + k * 0.08, 0.35, { type: 'square', volume: 0.025, filter: 5000 });
+      tone(f * 1.5, 0.06 + k * 0.08, 0.25, { type: 'sine', volume: 0.04 });
+    });
+  },
+  // A locked badge: a cartoon "bonk".
+  locked: () => {
+    tone(320, 0, 0.16, { type: 'sine', to: 90, volume: 0.2, attack: 0.002 });
+    whoosh(0, 0.03, 800, 400, 0.05);
+  },
+  // Catching a shooting star: a magic twinkle running up.
+  star: () =>
+    [1568, 1976, 2349, 2794, 3136].forEach((f, k) => tone(f, k * 0.035, 0.14, { type: 'sine', volume: 0.045 })),
+  // Zooming in and out: a slide whistle up, and back down.
+  open: () => tone(500, 0, 0.32, { type: 'sine', to: 1900, volume: 0.1, wobble: 14, rate: 9 }),
+  shut: () => tone(1700, 0, 0.26, { type: 'sine', to: 450, volume: 0.09, wobble: 12, rate: 9 }),
+  // The race: "ready... set... GO!"
   go: () => {
-    tone(440, 0, 0.12, { type: 'square', volume: 0.04 });
-    tone(880, 0.16, 0.25, { type: 'square', volume: 0.05 });
+    tone(523, 0, 0.1, { type: 'square', volume: 0.04, filter: 2500 });
+    tone(523, 0.15, 0.1, { type: 'square', volume: 0.04, filter: 2500 });
+    tone(1047, 0.3, 0.28, { type: 'square', volume: 0.05, filter: 3000 });
   },
-  overtake: () => whoosh(0, 0.18, 900, 2600, 0.06),
-  // Big wins: the race winner you backed, your personality landing.
+  // Someone takes the lead: a zippy "vroom".
+  overtake: () => tone(140, 0, 0.3, { type: 'sawtooth', to: 520, volume: 0.06, filter: 1400, wobble: 20, rate: 28 }),
+  // Big wins (your race pick, your personality): a party horn and a fanfare.
   win: () => {
-    [523, 659, 784, 1047].forEach((f, k) => tone(f, k * 0.08, 0.32, { volume: 0.1 }));
-    bell(2093, 0.34, 0.6, 0.06);
+    tone(330, 0, 0.35, { type: 'sawtooth', to: 700, volume: 0.05, filter: 2200, wobble: 25, rate: 18 });
+    [523, 659, 784, 1047].forEach((f, k) => marimba(f, 0.3 + k * 0.08, 0.12));
+    tone(1047, 0.62, 0.5, { type: 'triangle', volume: 0.08, wobble: 10, rate: 6, hold: 0.25 });
+    whoosh(0.3, 0.4, 3000, 7000, 0.04);
   },
-  // The home page deck: flip a card over, or throw it aside.
-  flip: () => {
-    whoosh(0, 0.12, 1200, 2400, 0.05);
-    tone(700, 0.06, 0.06, { type: 'sine', to: 1000, volume: 0.06 });
-  },
-  throw: () => whoosh(0, 0.22, 600, 3000, 0.08),
-  // Starting over: a quick rewind down.
-  rewind: () => {
-    whoosh(0, 0.3, 2200, 300, 0.07);
-    tone(880, 0, 0.3, { to: 220, volume: 0.05 });
-  },
-  // The story opening: air rising into a chime.
+  // Starting over: a tape rewinding.
+  rewind: () => tone(1400, 0, 0.45, { type: 'triangle', to: 200, volume: 0.07, wobble: 60, rate: 22 }),
+  // The story opening: a little drum roll into a chime.
   start: () => {
-    whoosh(0, 0.35, 300, 2000, 0.06);
-    bell(784, 0.25, 0.4, 0.07);
-    bell(1175, 0.33, 0.5, 0.07);
+    for (let k = 0; k < 8; k++) whoosh(k * 0.035, 0.04, 1800, 1200, 0.05);
+    [784, 1175, 1568].forEach((f, k) => marimba(f, 0.3 + k * 0.06, 0.11));
   },
-  // Tone switch on the home page: a sizzle for roast, warm notes for nice.
+  // Home page tone switch: Roast is a sizzle and an evil "dun-dun"; Be nice an "aww".
   roast: () => {
-    whoosh(0, 0.25, 3000, 5000, 0.06);
-    tone(196, 0, 0.18, { type: 'sawtooth', volume: 0.04 });
+    whoosh(0, 0.3, 3000, 6000, 0.06);
+    tone(147, 0.05, 0.18, { type: 'sawtooth', volume: 0.07, filter: 700 });
+    tone(139, 0.25, 0.35, { type: 'sawtooth', volume: 0.07, filter: 700, hold: 0.15 });
   },
-  nice: () => {
-    bell(659, 0, 0.3, 0.07);
-    bell(988, 0.08, 0.4, 0.07);
-  },
-  // Something went wrong (a bad file, a wrong password).
+  nice: () => tone(660, 0, 0.45, { type: 'sine', to: 990, volume: 0.09, wobble: 6, rate: 5 }),
+  // The home page deck: a springy "boing" to flip, a whoosh to throw.
+  flip: () => tone(180, 0, 0.35, { type: 'sine', to: 420, volume: 0.13, wobble: 40, rate: 16 }),
+  throw: () => whoosh(0, 0.22, 600, 3000, 0.08),
+  // Something went wrong: a cartoon "uh-oh".
   error: () => {
-    tone(220, 0, 0.12, { type: 'square', volume: 0.05 });
-    tone(220, 0.16, 0.12, { type: 'square', volume: 0.05 });
+    tone(587, 0, 0.16, { type: 'square', volume: 0.04, filter: 1800 });
+    tone(440, 0.2, 0.3, { type: 'square', volume: 0.04, filter: 1800, hold: 0.15 });
   },
 };
 
@@ -250,14 +299,14 @@ const last = {};
 const GAP = { tick: 45, scratch: 70 };
 
 // Play a moment: its sound (if sound is on) and its vibration.
-export function feel(kind) {
+export function feel(kind, arg) {
   const now = typeof performance !== 'undefined' ? performance.now() : 0;
   if (GAP[kind] && now - (last[kind] || -1e9) < GAP[kind]) return;
   last[kind] = now;
   if (typeof window !== 'undefined') window.__feel?.push(kind); // tests listen here
   if (soundOn && SOUNDS[kind] && ctx()) {
     try {
-      SOUNDS[kind]();
+      SOUNDS[kind](arg);
     } catch {
       /* audio not ready yet */
     }
