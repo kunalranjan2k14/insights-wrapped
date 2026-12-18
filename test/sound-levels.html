@@ -1,0 +1,47 @@
+<!doctype html>
+<!-- Renders every UI sound offline (nothing plays) and measures its loudness.
+     Opened by test/sound-levels.py; not part of the site. -->
+<script>
+  // An offline audio context whose clock we can move, so each sound gets its own slot.
+  class Clock extends OfflineAudioContext {
+    get currentTime() {
+      return window.__t || 0;
+    }
+  }
+  window.SLOT = 2.5;
+</script>
+<script type="module">
+  const fx = await import('/src/core/fx.js');
+  const kinds = Object.keys(fx.SOUNDS);
+  // Slot 0 stays empty: the very first sound in a fresh context measures low.
+  window.__ctx = new Clock(1, 44100 * SLOT * (kinds.length + 1), 44100);
+  window.AudioContext = function () {
+    return window.__ctx;
+  };
+  window.__feel = [];
+  fx.setSound(true);
+  kinds.forEach((k, i) => {
+    window.__t = (i + 1) * SLOT;
+    fx.feel(k);
+  });
+  const d = (await __ctx.startRendering()).getChannelData(0);
+  // Loudness of the part you hear: 10 ms windows within 20 dB of the loudest.
+  window.__levels = kinds.map((k, i) => {
+    const from = Math.floor((i + 1) * SLOT * 44100);
+    const win = 441;
+    const pw = [];
+    let peak = 0;
+    for (let a = from; a < from + SLOT * 44100; a += win) {
+      let p = 0;
+      for (let j = a; j < a + win; j++) {
+        p += d[j] * d[j];
+        peak = Math.max(peak, Math.abs(d[j]));
+      }
+      pw.push(p / win);
+    }
+    const top = Math.max(...pw);
+    const heard = pw.filter((p) => p > top / 100);
+    const db = 10 * Math.log10(heard.reduce((a, b) => a + b, 0) / heard.length);
+    return { kind: k, db: +db.toFixed(1), peak: +peak.toFixed(3) };
+  });
+</script>

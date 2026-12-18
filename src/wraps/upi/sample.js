@@ -101,6 +101,68 @@ export function sampleTransactions(year = 2026) {
     type: 'debit',
     narration: 'UPI/DR/' + ref() + '/FLIPKART/YESB/flipkart@ybl/Big Billion Days',
   });
+  addExtras(out, year, stop);
   out.sort((a, b) => a.date - b.date || a.time.localeCompare(b.time));
   return out;
+}
+
+// Invented friends to split bills with. Made-up names, no real people.
+const FRIENDS = ['Rahul S', 'Priya M', 'Ankit K', 'Sneha R', 'Vikram T'];
+
+// Extras for the Stage 4 cards: friends who pay you back (or don't), a Diwali
+// week splurge, a ₹1 test payment and a panic double tap. They use their own
+// random numbers, so the rest of the sample stays exactly as it was.
+function addExtras(out, year, stop) {
+  const r = rng(4);
+  const ref = () => String(Math.floor(r() * 9e11 + 1e11));
+  const handle = (name) => `${name.split(' ')[0].toLowerCase()}${Math.floor(r() * 90 + 10)}@okaxis`;
+  const add = (date, time, amount, type, narration) => {
+    if (date <= stop) out.push({ date, time, amount, type, narration });
+  };
+  const day = () => new Date(year, Math.floor(r() * 12), 1 + Math.floor(r() * 28));
+
+  // You pay friends more often than they pay you back.
+  FRIENDS.forEach((name, i) => {
+    const paid = 14 - i * 3;
+    const back = Math.max(1, 6 - i * 2);
+    for (let k = 0; k < paid; k++) {
+      add(
+        day(),
+        '21:30',
+        Math.round(150 + r() * 650),
+        'debit',
+        `UPI/DR/${ref()}/${name.toUpperCase()}/HDFC/${handle(name)}/Dinner`
+      );
+    }
+    for (let k = 0; k < back; k++) {
+      add(
+        day(),
+        '22:10',
+        Math.round(150 + r() * 650),
+        'credit',
+        `UPI/CR/${ref()}/${name.toUpperCase()}/ICIC/${handle(name)}/Paying you back`
+      );
+    }
+  });
+
+  // Diwali week: sweets, lights and gifts.
+  const diwali = { 2025: [9, 20], 2026: [10, 8] }[year];
+  if (diwali) {
+    for (let k = 0; k < 14; k++) {
+      const d = new Date(year, diwali[0], diwali[1] - 3 + Math.floor(r() * 7));
+      const [shop, amt] = [
+        ['SAI MITHAI CORNER/YESB/q1@ybl', 650],
+        ['AMAZON PAY/YESB/amazon@apl', 1800],
+        ['LAKSHMI FRUITS AND VEG/KKBK/q2@ybl', 300],
+        ['GALAXY ELECTRICALS/ICIC/q3@ybl', 900],
+      ][k % 4];
+      add(d, '18:20', Math.round(amt * (0.6 + r() * 0.8)), 'debit', `UPI/DR/${ref()}/${shop}/Diwali`);
+    }
+  }
+
+  // A ₹1 "is this the right account?" payment, and a panic double tap.
+  add(new Date(year, 2, 9), '11:02', 1, 'debit', `UPI/DR/${ref()}/VIKRAM T/HDFC/vikram55@okaxis/Test`);
+  for (const time of ['13:41', '13:41']) {
+    add(new Date(year, 5, 20), time, 412, 'debit', `UPI/DR/${ref()}/SWIGGY/YESB/swiggy@ybl/Payment`);
+  }
 }
